@@ -90,26 +90,71 @@ subsequent extraction was implemented and locally validated against that baselin
 - Only the explicit transport digest expectation changed. The historical
   preserved-artifacts record and evaluator/profile/guide bytes remain intact.
 
+## Platform validation (2026-11-25)
+
+Both checks ran against `main` at `5cfbe63`, with the fetch module and worker
+hashes recorded in the handoff of 2026-11-24. Neither changed tracked source.
+
+Linux standalone proof. Sam chose disposable `python:3.10-slim` and
+`python:3.12-slim` containers on a local Colima VM (Linux 6.8, aarch64), with
+networking disabled and the repository mounted read-only. On Python 3.10.22 and
+3.12.16 the unmodified checkpoint-1 proof passed 196 of 196 checks, reaped 67
+children with a peak of 2, and kept parent descriptors at 4 and threads flat.
+The eight review regressions and the nineteen worker tests also passed. Ready
+p95 was 12.3 ms (3.10) and 13.1 ms (3.12); SIGTERM resistance escalated to
+SIGKILL at about 305 ms against a 250 ms budget. Evidence:
+`out/security-sec003-linux-proof-2026-11-25/`.
+
+Vercel feasibility. Sam scoped a throwaway Vercel project, separate from the
+guidecheck project, holding only a fixed-mode probe, the worker, the fetch
+module and the checkpoint-1 proof. The function runtime was Python 3.12.16 on
+x86_64 Amazon Linux with 2 vCPUs, 1024 open files and 1024 processes. The proof
+passed 196 of 196 checks there, with ready p95 of 23.8 ms. `supervised_fetch`
+fetched the published self-guide with valid TLS, rejected an expired deadline
+in about 3 ms, and held the two-child cap under four parallel fetches. Handler
+descriptors, threads and child processes returned to baseline after each
+request; each child cost about 29 MB resident memory. Evidence:
+`out/security-sec003-vercel-probe-2026-11-25/`.
+
+Outcome: a supervised child process is feasible on the current runtime, so the
+design stands. Three platform facts constrain the integration slices:
+
+- A request held past `maxDuration` ends with a platform 504 at about 30.7 s
+  and no GuideCheck report; the handler process restarts and its children are
+  removed. The proposed 30-second outbound budget leaves no margin under that
+  limit and needs a smaller value.
+- Warm instances reuse the handler process. A child that is not reaped within
+  its request keeps running into later requests, and supervisor state carries
+  over between them.
+- Concurrent requests run in the same handler process, so the module-level
+  admission cap is shared across concurrent hosted requests, and admission
+  waits consume each request's deadline.
+
+The throwaway project is to be deleted by Sam; the Vercel CLI does not accept
+an agent's approval for project deletion.
+
 ## Remaining implementation and validation
 
-1. Retain Linux Python 3.10/3.12 CI coverage for the extracted candidate and run
-   the corrected standalone proof on those runtimes. Verify
-   actual Vercel worker execution, imports, signal/reaping behavior, concurrency,
-   memory/descriptor costs and effective duration in a separately authorized
-   isolated preview. The standalone worker-capability proof has not been deployed
-   or exercised on Vercel. Inactive production source identity and benign controls
-   are verified separately from worker execution capability.
+1. Done on 2026-11-25; see "Platform validation". Linux Python 3.10/3.12 CI
+   coverage for the 19 worker tests remains in place.
 2. Active public-fetch wiring remains a separate slice after platform validation.
    Preserve direct private transport binding in the child and prevent recursive
    supervision when introducing any public deadline/supervisor interface.
-3. Apply remaining-budget timeouts to the actual raw/TLS sockets. Add the shared
+3. Local, uncommitted on 2026-11-25: each transport phase now starts with a
+   socket timeout capped by the time left, parser exceptions map to the
+   existing `read-failed` code, and 27 real loopback TLS tests cover status,
+   headers, body, chunks, trailers, redirects, certificate checks and stalls.
+   Per-phase caps do not bound DNS or a slowly sending peer; the supervised
+   worker remains the absolute bound. Evidence:
+   `out/security-sec003-slice3-2026-11-25/`. Still to do: add the shared
    hosted outbound-I/O deadline, preserve cache keys and the seven-fetch cap,
    and replace TypeError fallback retries with explicit test adapters.
-4. Add the remaining real loopback TLS/status/header/body/trailer and hosted
-   budget/error-contract tests. Preserve SEC-002 unread redirect cleanup, SSRF,
+4. Add the hosted budget and error-contract tests (loopback transport tests
+   are covered under item 3). Preserve SEC-002 unread redirect cleanup, SSRF,
    TLS validation, frozen reports and guide/manifest/anchor bytes.
 
-The proposed aggregate hosted budget remains 30 seconds pending runtime evidence.
+The proposed aggregate hosted budget of 30 seconds is too large for the
+30-second function limit measured on 2026-11-25; its replacement is undecided.
 No hard end-to-end handler deadline or Level 5 runtime claim is made. SEC-003 and
 the platform gate remain open. The audit stays untracked and the sponsors handoff
 is unchanged. Activation and deployment validation remain separate from this slice.
