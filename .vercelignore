@@ -1,0 +1,4 @@
+# docs/ is the public site root. The local security audits live under it and
+# are ignored by git, so a deployment built from git never contains them.
+# This keeps a deployment uploaded from a working directory from serving them.
+/docs/security/audits/

@@ -8,6 +8,8 @@ network connections are made. Run with: make test-scanner
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import subprocess
 import sys
@@ -270,6 +272,13 @@ def test_url_mode_offline() -> None:
             reports and {f.id for f in reports[0].findings} == {"surface.invisible-unicode.bidi-control"},
         )
 
+        check("bare origin notes each failed probe", len(notes) == len(gs.ORIGIN_PROBE_PATHS) - 1, f"got {notes}")
+        check(
+            "failed probes count as incomplete",
+            gs.incomplete_count(reports, notes) == len(notes)
+            and gs.output_for("https://example.com/", reports, notes)["summary"]["surfaces_incomplete"] == len(notes),
+        )
+
         reports = []
         gs.scan_url("https://example.com/direct.md", reports, [])
         check("direct path scanned", len(reports) == 1 and not reports[0].findings)
@@ -280,6 +289,28 @@ def test_url_mode_offline() -> None:
             check("http 404 raises scan error", "HTTP 404" in str(exc))
         else:
             check("http 404 raises scan error", False)
+
+        # A probe that answers 403 or 500 was not read; 404 and 410 are absent.
+        statuses = {"/assistant-guide.txt": 200, "/llms.txt": 403, "/AGENTS.md": 500, "/CLAUDE.md": 410}
+
+        def status_fetch(url: str, request_profile: str = "default", accept_override: str | None = None):
+            status = statuses.get(url[len("https://example.com"):], 404)
+            return gs.gf.FetchResult(final_url=url, status=status, headers={}, body=b"clean text\n")
+
+        gs.gf.safe_fetch = status_fetch
+        reports, notes = [], []
+        gs.scan_url("https://example.com/", reports, notes)
+        check("error statuses are noted, absent ones are not", len(notes) == 2 and len(reports) == 1, f"got {notes}")
+        check("error status body is not scanned as a surface", all("HTTP 403" in n or "HTTP 500" in n for n in notes))
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = gs.main(["https://example.com/"])
+        check("unread probe makes a clean scan inconclusive", code == gs.EXIT_INCONCLUSIVE, f"exit {code}")
+
+        statuses = {"/assistant-guide.txt": 200}
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = gs.main(["https://example.com/"])
+        check("absent probes leave a clean scan clean", code == gs.EXIT_CLEAN, f"exit {code}")
     finally:
         gs.gf.safe_fetch = real_fetch
 

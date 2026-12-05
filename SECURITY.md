@@ -2,6 +2,14 @@
 
 GuideCheck is a security-relevant standards project. Reports about weaknesses in the Human-Verifiable Assistant Guide profile, the verifier conformance profile, the schemas, or a published guide are welcome.
 
+## Supported versions
+
+Security fixes are made on `main` and ship in the next software release. The current release is 2.1.0; earlier releases are not patched, so the fix for a report against one is to move to the current release.
+
+The current release evaluates released profiles 2.0.0 and 1.0.0 and the legacy profiles. A fix may change how the 2.0.0 evaluator behaves where it departed from the 2.0.0 profile text. Evaluation under 1.0.0 and the legacy profiles is held fixed for compatibility; a weakness in those rules is addressed in a later profile, not by changing their results. `CHANGELOG.md` records each case.
+
+The hosted verifier at https://guidecheck.org/verify is a preview and runs the current release.
+
 ## Reporting
 
 Email security@paice.work.
@@ -60,12 +68,14 @@ To verify a downloaded artifact, install
 
 ```
 cosign verify-blob \
-  --certificate guidecheck-0.6.0.tar.gz.crt \
-  --signature   guidecheck-0.6.0.tar.gz.sig \
-  --certificate-identity 'https://github.com/snapsynapse/guidecheck/.github/workflows/release.yml@refs/tags/v0.6.0' \
+  --certificate guidecheck-2.1.0.tar.gz.crt \
+  --signature   guidecheck-2.1.0.tar.gz.sig \
+  --certificate-identity 'https://github.com/snapsynapse/guidecheck/.github/workflows/release.yml@refs/tags/v2.1.0' \
   --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \
-  guidecheck-0.6.0.tar.gz
+  guidecheck-2.1.0.tar.gz
 ```
+
+The example names release 2.1.0. For another release, replace the version in all four places.
 
 A successful verification confirms three properties: the artifact bytes have not changed since signing; the signature was issued by the release workflow at the named repository under the named tag; the signing event is recorded in the public Rekor transparency log and can be inspected at https://search.sigstore.dev.
 
