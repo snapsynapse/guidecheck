@@ -183,6 +183,12 @@ def main(argv: list[str] | None = None) -> int:
     except ProfileError as exc:
         print(f"guidecheck_verify: {exc.code}: {exc.message}", file=sys.stderr)
         return 2
+    except Exception:
+        # Guide, manifest and anchor bytes are untrusted. An evaluator fault
+        # ends in one line and the status a traceback already produced, with
+        # no report on stdout, so no caller reads a partial result as a pass.
+        print("guidecheck_verify: evaluation-failed: the guide could not be evaluated", file=sys.stderr)
+        return 1
     draft = isinstance(evaluation, DraftEvaluation)
     result = output_for(evaluation, required_level=args.level) if draft else output_for(evaluation)
     if args.format == "text":

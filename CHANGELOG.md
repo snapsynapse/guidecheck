@@ -4,6 +4,24 @@ All notable changes to GuideCheck's Human-Verifiable Assistant Guide profile and
 
 ## [Unreleased]
 
+### Changed
+
+- Scanner URL mode on a bare origin: a probed path that fails to fetch, or
+  that answers with a status other than 200, 404 or 410, now counts in
+  `summary.surfaces_incomplete` and makes a scan with no findings exit 3
+  (inconclusive) where it exited 0. A 404 or 410 still means the path is
+  absent. The `fetch_notes` entries name each such path.
+- The local verifier CLI prints one `evaluation-failed` line on stderr when
+  the evaluator raises on guide, manifest or anchor bytes (for example a
+  metadata URL field that does not parse), where it printed a traceback. The
+  exit status stays 1 and nothing is written to stdout.
+- `SECURITY.md` states supported versions and its cosign example names the
+  current release; `scripts/check_version_sync.py` holds both to the release
+  version.
+- `test.yml`, `codeql.yml` and `scorecard.yml` set `timeout-minutes`.
+- Add `.vercelignore` so a deployment uploaded from a working directory does
+  not include the local, untracked `docs/security/audits/` folder.
+
 ## [2.1.0] - 2026-12-04
 
 Software release. The latest released profile remains 2.0.0; legacy and 1.0.0

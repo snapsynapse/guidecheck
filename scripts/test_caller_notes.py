@@ -134,6 +134,22 @@ class CallerNoteTests(unittest.TestCase):
         self.assertIn("Levels 1 through 3", text)
 
 
+class EvaluatorFaultTests(unittest.TestCase):
+    def test_malformed_url_field_ends_in_one_line_and_no_report(self):
+        with tempfile.TemporaryDirectory(prefix="guidecheck-evaluator-fault-") as scratch:
+            guide = Path(scratch) / "guide.txt"
+            guide.write_text(re.sub(r"^canonical-url:.*$", "canonical-url: https://[", MODERN.read_text(), flags=re.M))
+            for flags in ((), ("--require-profile-version", "2.0.0", "--level", "3"), ("--format", "text")):
+                with self.subTest(flags=flags):
+                    result = run(str(guide), *flags)
+                    self.assertEqual(result.returncode, 1)
+                    self.assertEqual(result.stdout, "")
+                    self.assertEqual(
+                        result.stderr,
+                        "guidecheck_verify: evaluation-failed: the guide could not be evaluated\n",
+                    )
+
+
 class ContractLevelFourGateTests(unittest.TestCase):
     """posix-json-v1: --level 4 is inconclusive only for a Level 3 result."""
 

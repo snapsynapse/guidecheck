@@ -51,6 +51,8 @@ CHECKS: list[tuple[str, str, str]] = [
     ("verifier-conformance.md", r"\"version\": \"(\d+\.\d+\.\d+)\"", LEGACY_VERSION),
     ("verifier-conformance.md", r"_profile_version\": \"(\d+\.\d+\.\d+)\"", LEGACY_VERSION),
     ("README.md", r"current release is (\d+\.\d+\.\d+)", RELEASE_VERSION),
+    ("SECURITY.md", r"current release is (\d+\.\d+\.\d+)", RELEASE_VERSION),
+    ("SECURITY.md", r"release\.yml@refs/tags/v(\d+\.\d+\.\d+)'", RELEASE_VERSION),
     ("ADOPTION.md", r"current release is\s+\[(\d+\.\d+\.\d+)\]", RELEASE_VERSION),
     ("INTENT.md", r"current release version is (\d+\.\d+\.\d+)", RELEASE_VERSION),
     ("PROJECT_CONTEXT.md", r"current release is (\d+\.\d+\.\d+)", RELEASE_VERSION),

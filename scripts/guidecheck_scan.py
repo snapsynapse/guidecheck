@@ -63,6 +63,10 @@ ORIGIN_PROBE_PATHS = (
     "/README.md",
 )
 
+# A probed path that answers with one of these is absent. Any other status
+# that is not 200 leaves the path unread, and the scan inconclusive.
+ABSENT_STATUSES = (404, 410)
+
 SKIP_DIRS = {
     ".git",
     ".hg",
@@ -732,7 +736,12 @@ def scan_url(
         except gf.FetchError as exc:
             fetch_notes.append(f"{probe_url}: {exc.message} ({exc.code})")
             continue
+        if fetched.status in ABSENT_STATUSES:
+            continue
         if fetched.status != 200:
+            # The path answered, but not with its content: a 403 or 500 says
+            # nothing about what a reader with access would be served.
+            fetch_notes.append(f"{probe_url}: HTTP {fetched.status}, not read")
             continue
         report = scan_bytes(fetched.body, fetched.final_url)
         reports.append(report)
@@ -743,6 +752,15 @@ def scan_url(
             f"no instruction surfaces reachable at {origin} "
             f"(probed {len(ORIGIN_PROBE_PATHS)} common paths)"
         )
+
+
+def incomplete_count(
+    reports: list[SurfaceReport],
+    fetch_notes: list[str],
+    not_followed: list[str] | None = None,
+) -> int:
+    """Surfaces this scan found or probed and did not read in full."""
+    return sum(1 for report in reports if report.incomplete) + len(fetch_notes) + len(not_followed or [])
 
 
 def output_for(
@@ -768,9 +786,10 @@ def output_for(
         "summary": {
             "surfaces_scanned": len(reports),
             # Surfaces counted above whose bytes were skipped or only partly
-            # read, plus links that were not followed. Zero means every
+            # read, plus links that were not followed and probed URLs that
+            # failed or answered with an error status. Zero means every
             # discovered surface was read in full.
-            "surfaces_incomplete": sum(1 for report in reports if report.incomplete) + len(not_followed or []),
+            "surfaces_incomplete": incomplete_count(reports, fetch_notes, not_followed),
             "findings": len(findings),
             "errors": severity_counts["error"],
             "warnings": severity_counts["warning"],
@@ -839,8 +858,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
             "discovered surface was read in full and no supported form was "
             "detected; it does not mean the input is safe. Exit status 1 means "
             "something was found, 2 means a usage or fetch error, and 3 means "
-            "nothing was found but some surface was skipped, truncated or not "
-            "followed, so the result is inconclusive."
+            "nothing was found but some surface was skipped, truncated, not "
+            "followed or not fetched, so the result is inconclusive."
         ),
     )
     parser.add_argument("target", help="File path, directory, or https URL")
@@ -898,9 +917,10 @@ def main(argv: list[str] | None = None) -> int:
             print(f"\n{total} finding(s) across {len(reports)} {surfaces_word}.")
         else:
             print(f"\nNo findings across {len(reports)} {surfaces_word}.")
-    incomplete = sum(1 for report in reports if report.incomplete) + len(not_followed)
+    incomplete = incomplete_count(reports, fetch_notes, not_followed)
     if not args.json and incomplete:
-        print(f"{incomplete} surface(s) were skipped, truncated or not followed; this result does not cover them.")
+        how = "could not be fetched or were not read in full" if fetch_notes else "were skipped, truncated or not followed"
+        print(f"{incomplete} surface(s) {how}; this result does not cover them.")
     if total:
         return EXIT_FINDINGS
     return EXIT_INCONCLUSIVE if incomplete else EXIT_CLEAN
