@@ -18,7 +18,7 @@ notes: Prints local version information only.
 ```
 The action asks for approval, but nothing bounds the code it runs: no inline commands replace it and no valid `exec-sha256` is declared. This is the local reference verifier's compact report for that guide, with a requested gate of Level 3 (the process exited 1):
 ```text
-Verifier: guidecheck-reference-local 2.0.0
+Verifier: guidecheck-reference-local 2.1.0
 Guide: fixtures/profiles/2.0.0/corrected-bound-unpinned/guide.txt
 Profile: 2.0.0 (declared 2.0.0)
 Content policy: corrected-content-1
@@ -48,9 +48,9 @@ Conformance checks do not establish that the instructions are safe, the publishe
 
 You need Python 3.10 or later and Git. The core verifier uses only the standard library. This path is a source checkout; it does not assume GuideCheck is published to a package index. Cloning contacts GitHub. Local evaluation reads the named guide as data. It does not execute the guide's actions and does not fetch provenance evidence. The `npm` command in the failing fixture is input data and is never run.
 
-The trial is one lesson under one released profile: reproduce a rejected 2.0.0 guide, read the repair, verify the repaired guide under the same gate, then check your own. The complete JSON reports behind this section, with the exact commit and Python version, are in [docs/readme-trial-evidence-2026-11-24.md](docs/readme-trial-evidence-2026-11-24.md). Your output will differ slightly: `local_evaluation.evaluated_at` is the evaluation time, and the `metadata.last-reviewed.age` info finding counts days from each guide's `last-reviewed` date.
+The trial is one lesson under one released profile: reproduce a rejected 2.0.0 guide, read the repair, verify the repaired guide under the same gate, then check your own. The complete JSON reports behind this section, with the exact commit and Python version, are in [docs/readme-trial-evidence-2026-12-04.md](docs/readme-trial-evidence-2026-12-04.md). Your output will differ slightly: `local_evaluation.evaluated_at` is the evaluation time, and the `metadata.last-reviewed.age` info finding counts days from each guide's `last-reviewed` date.
 
-Step 1. From an empty working directory, clone the source and check out the pinned commit that adds the repaired example. That commit follows the v2.0.0 release; its verifier reports version 2.0.0 and evaluates released profile 2.0.0. The directory `guidecheck-trial` must not already exist there.
+Step 1. From an empty working directory, clone the source and check out the v2.1.0 release tag. Its verifier reports version 2.1.0 and evaluates released profile 2.0.0. The directory `guidecheck-trial` must not already exist there.
 
 Literal
 ```bash
@@ -62,7 +62,7 @@ cd guidecheck-trial
 ```
 Literal
 ```bash
-git checkout --detach 3feb5e0043b224379d59782a8700bc795ede9a0d
+git checkout --detach v2.1.0
 ```
 Step 2. Reproduce the known failure. Expect `action.exec-unbounded` as a blocking finding, achieved Level 2, and exit code 1.
 
@@ -76,7 +76,7 @@ Literal
 ```bash
 diff fixtures/profiles/2.0.0/corrected-bound-unpinned/guide.txt examples/2.0.0-corrected-bound-inline/guide.txt
 ```
-Step 4. Verify the repaired guide under the same gate. Expect verifier version 2.0.0, achieved Level 3, no blocking findings, `Proceed? yes`, and exit code 0.
+Step 4. Verify the repaired guide under the same gate. Expect verifier version 2.1.0, achieved Level 3, no blocking findings, `Proceed? yes`, and exit code 0.
 
 Literal
 ```bash
@@ -263,7 +263,7 @@ deployment that executes a Level 4 guide.
 - `docs/a2a-integration.md` - non-normative A2A integration patterns
 - `docs/first-guide.md` - how to write a first guide, from an empty file to Level 3, with verifier output after each step
 - `docs/verifier-scope.md` - what each verifier checks, how to run it, current hosted limits, and the local eval suite
-- `docs/readme-trial-evidence-2026-11-24.md` - captured output behind the "Try it" section (supersedes `docs/readme-trial-evidence-2026-10-21.md`)
+- `docs/readme-trial-evidence-2026-12-04.md` - captured output behind the "Try it" section (supersedes `docs/readme-trial-evidence-2026-11-24.md` and `docs/readme-trial-evidence-2026-10-21.md`)
 - `schemas/` - JSON Schema for the manifest, verifier output, and fixture expectations
 - `finding-ids.md` - registry for fixture-required and emitted verifier finding ids
 - `assistant-guide.txt` - repository copy of the GuideCheck adoption guide
