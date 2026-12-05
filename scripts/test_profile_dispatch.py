@@ -253,11 +253,13 @@ class ProfileDispatchTests(unittest.TestCase):
         for name, digest in record["sha256"].items():
             with self.subTest(path=name):
                 if name == "scripts/guidecheck_fetch.py":
-                    # SEC-002 cleanup and SEC-003 private transport extraction.
-                    # Keep the historical record intact and pin the replacement;
-                    # evaluator/profile/guide digests and report replays stay frozen.
+                    # SEC-002 cleanup, SEC-003 private transport extraction and
+                    # SEC-003 remaining-budget socket timeouts with sanitized
+                    # parser errors. Keep the historical record intact and pin the
+                    # replacement; evaluator/profile/guide digests and report
+                    # replays stay frozen.
                     self.assertEqual(digest, "87bcb051610ab85d10faf2bf9d11bdda8b58b5d6982e3e778e9165f48e1a6479")
-                    digest = "08738f80dd760182425f4167ee32228d8dc8005d3b130a9f9b20a0a2cce641b3"
+                    digest = "6e4087f99ddc560fa7565dbedc5d2d549e99fd5d03bfed42f594a670744d631e"
                 self.assertEqual(hashlib.sha256((ROOT / name).read_bytes()).hexdigest(), digest)
 
 
