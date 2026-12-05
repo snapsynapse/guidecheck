@@ -207,7 +207,7 @@ retain their 2026-10-26 severity and evidence scope; no new full audit is claime
 
 | Order | Finding | Severity | Next bounded work |
 |---|---|---|---|
-| 1 | SEC-003: total deadline during I/O | Medium | Linux and Vercel runtime feasibility passed on 2026-11-25; per-phase socket budget and a shared 20-second hosted outbound budget followed (`sec003-checkpoint2.md`). Supervised-worker activation, which alone bounds DNS and slowly sending peers, remains. Separate from SEC-002. |
+| 1 | SEC-003: total deadline during I/O | Medium | Linux and Vercel runtime feasibility passed on 2026-11-25; per-phase socket budget and a shared 20-second hosted outbound budget followed (`sec003-checkpoint2.md`). Slice 4 routes every hosted fetch through the supervised worker; closure waits on production verification. Separate from SEC-002. |
 | 2 | SEC-007: nonlinear scanner CPU cost | Medium | Replace styled-element/comment regexes and repeated neighbor scans with bounded tokenization and linear passes. Scanner scope, not attributed to the hosted verifier. |
 | 3 | SEC-008: clean result for truncated local prefix | Medium | Limit-plus-one local reads and an incomplete, nonzero result. |
 | 3 | SEC-009: skipped NUL input returns success | Medium | Define skipped/incomplete counters and exit semantics with compatibility review. |

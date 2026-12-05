@@ -51,7 +51,8 @@ from guidecheck_constants import (  # noqa: E402
     LEGACY_ENGINE_VERSION,
     STANDARD_PRIMARY_VERIFIER,
 )
-from guidecheck_fetch import FetchError, safe_fetch, variation_request_profile  # noqa: E402
+from guidecheck_fetch import FetchError, variation_request_profile  # noqa: E402
+from guidecheck_fetch_worker import supervised_fetch  # noqa: E402
 from guidecheck_hosted_anchors import (  # noqa: E402
     DOH_ACCEPT,
     derive_dns_txt_query_url,
@@ -72,6 +73,12 @@ MAX_OUTBOUND_FETCHES = 7
 # about 10 s for platform overhead and for DNS resolution, which the
 # in-process transport cannot bound.
 HOSTED_OUTBOUND_BUDGET = 20.0
+
+# Every hosted fetch runs in a supervised child process (SEC-003). The parent
+# enforces the shared deadline and kills the child when it passes, which also
+# bounds DNS resolution and a slowly sending peer. The local CLI and scanner
+# keep the in-process transport. Tests replace this name, not the import.
+hosted_fetch = supervised_fetch
 # Every supported profile caps a guide at 8192 bytes. A larger file cannot
 # conform, and the content checks are not linear in input size, so the hosted
 # path refuses it before any evaluator runs instead of reporting on it.
@@ -115,14 +122,14 @@ class HostedFetchContext:
     """Per-request fetch budget, shared outbound deadline and exact fetch cache.
 
     The fetcher must accept `request_profile`, `accept_override` and keyword
-    `deadline`, as `safe_fetch` does. Every fetch receives the same absolute
+    `deadline`, as `supervised_fetch` and `safe_fetch` do. Every fetch receives the same absolute
     deadline, so the request's outbound I/O ends within `budget` seconds of
     the context's creation, apart from what the transport cannot bound.
     """
 
     def __init__(
         self,
-        fetcher=safe_fetch,
+        fetcher=supervised_fetch,
         max_fetches: int = MAX_OUTBOUND_FETCHES,
         budget: float = HOSTED_OUTBOUND_BUDGET,
         clock=time.monotonic,
@@ -1097,7 +1104,7 @@ class handler(BaseHTTPRequestHandler):
             return
 
         checked_url, auto_resolved = resolve_target_url(url)
-        fetch_context = HostedFetchContext(safe_fetch)
+        fetch_context = HostedFetchContext(hosted_fetch)
 
         try:
             fetched = fetch_context.fetch(checked_url)

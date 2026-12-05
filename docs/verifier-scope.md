@@ -116,8 +116,8 @@ Temporary limitations:
   covered by unit tests in `scripts/test_fetch_safety.py`; replay tests cover
   redirects, response size limits, header capture, and content variation; each
   hosted request is capped by a seven-fetch outbound budget and one 20-second
-  outbound deadline shared by its fetches; DNS resolution and a slowly sending
-  peer are not bounded by that deadline
+  outbound deadline shared by its fetches; each hosted fetch runs in a
+  supervised child process that is stopped when that deadline passes
 - no Level 5 runtime conformance claim; Level 5 remains out of scope for the
   reference verifier
 
