@@ -26,8 +26,8 @@ usage: guidecheck <command> [options]
 
 commands:
   scan <file|dir|https-url>   Scan instruction surfaces (AGENTS.md, CLAUDE.md,
-                              READMEs, skill files, assistant-guide.txt) for
-                              hidden-instruction channels.
+                              READMEs, skill files, assistant-guide.txt,
+                              llms.txt) for hidden-instruction channels.
   verify <path>               Verify a local assistant-guide.txt at
                               GuideCheck Levels 1 through 3 (reference
                               verifier; Level 4 is never awarded locally).

@@ -265,17 +265,34 @@ The selected direction to reduce the scanner to the deterministic byte check
 (`INTENT.md`, 2026-11-11) would remove these pattern paths altogether; this fix
 does not depend on it.
 
+## SEC-008, SEC-009 and SEC-010 closure
+
+Status: fixed on `main` on 2026-12-04; scanner users receive it with the next
+release. Earlier scanner hardening already read local files only up to the
+2 MiB limit plus one byte, marked truncated and NUL-skipped surfaces in the
+report, and counted them in `summary.surfaces_incomplete`, but the exit code
+still reported success. Sam chose a distinct status on 2026-12-04: the
+scanner now exits 3 (inconclusive) when nothing was found but a surface was
+skipped, truncated or not followed. Findings still exit 1 and take
+precedence; usage and fetch errors still exit 2; 0 now means every
+discovered surface was read in full and nothing was found. This changes exit
+status for incomplete scans, which callers that gate on 0 now see as a
+failure.
+
+Directory mode now inventories `llms.txt`, which URL mode already probed, and
+a test holds every origin-probe file name to the directory inventory.
+`scripts/test_scanner_hardening.py` covers each incomplete case, findings
+outranking an incomplete surface, a complete clean scan and the new
+inventory entry.
+
 ## Remaining remediation queue
 
-These are the nine findings remaining after delivered SEC-002 containment and
-the SEC-003, SEC-007 and SEC-014 closures. They retain their 2026-10-26 severity and
+These are the six findings remaining after delivered SEC-002 containment and
+the SEC-003, SEC-007, SEC-008, SEC-009, SEC-010 and SEC-014 closures. They retain their 2026-10-26 severity and
 evidence scope; no new full audit is claimed.
 
 | Order | Finding | Severity | Next bounded work |
 |---|---|---|---|
-| 3 | SEC-008: clean result for truncated local prefix | Medium | Limit-plus-one local reads and an incomplete, nonzero result. |
-| 3 | SEC-009: skipped NUL input returns success | Medium | Define skipped/incomplete counters and exit semantics with compatibility review. |
-| 3 | SEC-010: directory inventory omits llms.txt | Low | Reconcile directory inventory with URL discovery alongside scanner completeness. |
 | 4 | SEC-005: unknown execution wrappers | Medium | Select a modern-policy correction while preserving frozen reports and known-query positive controls. 2026-11-22: the draft profile 3.0.0 (`profiles/3.0.0/`, evaluator and fixtures in review, unreleased) removes this class by construction. Released profiles are unchanged and this row stays open until 3.0.0 is released. |
 | 4 | SEC-006: redirection target escapes cwd | Medium | Reject outside/unresolved targets in an explicitly selected static policy; runtime symlinks remain separate. 2026-11-22: the draft profile 3.0.0 (`profiles/3.0.0/`, evaluator and fixtures in review, unreleased) removes this class by construction. Released profiles are unchanged and this row stays open until 3.0.0 is released. |
 | 4 | SEC-013: empty manifest release fields | Low | Resolve modern value validation and release-reference reachability separately from frozen behavior and fetch-budget design. |
