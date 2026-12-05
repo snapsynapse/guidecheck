@@ -93,7 +93,7 @@ Canonical site: https://guidecheck.org/ · Verifier: https://guidecheck.org/veri
   repository anchors).
 - `api/` — `verify.py`, the hosted verifier function behind
   `https://guidecheck.org/verify`.
-- `handoffs/`: temporary session queues; the sponsors queue remains pending.
+- `handoffs/`: temporary session queues, ignored by git; empty once processed.
 - `research/` and `docs/security/audits/`: local, ignored by git, never
   published from here. `docs/` is the public site root, so a draft goes public
   only by placing a reviewed copy there on Sam's instruction.
@@ -204,8 +204,8 @@ verify locally against `.github/allowed_signers`; citation metadata is in
   `manifest-url` is an open roadmap question.
 - For security remediation or delivery status, read
   `docs/security/maintenance.md`; `roadmap.md` owns the wider work queue.
-  `handoffs/` contains only unprocessed temporary queues; the 2026-10-23
-  sponsors handoff remains pending. Keep the original security audit untracked.
+  `handoffs/` contains only unprocessed temporary queues. Keep the original
+  security audit untracked.
 - Release and conformance-kit signing is settled: 0.6.0 and later use Sigstore
   cosign keyless in the tag-triggered release workflow; SHA256SUMS remains the
   integrity reference for 0.5.0 and earlier. Open items tracked in `roadmap.md`
