@@ -369,6 +369,38 @@ class LoopbackTransport(unittest.TestCase):
         # 0.3 s goes to the first hop, so the second must stop near 0.8 s total.
         self.assertLess(self._bounded(base + "/", budget=0.8, limit=1.6), 1.6)
 
+    # Caller deadline (SEC-003 slice 5) ----------------------------------------
+
+    def test_caller_deadline_bounds_a_stall(self):
+        _, base = self.serve(send(b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\npartial", then_stall=True))
+        start = time.monotonic()
+        self.assertFetchError("timeout", base + "/", deadline=start + 0.6)
+        self.assertLess(time.monotonic() - start, 1.6)
+
+    def test_expired_caller_deadline_does_not_connect(self):
+        server, base = self.serve(send(b"HTTP/1.1 200 OK\r\n\r\n"))
+        self.assertFetchError("timeout", base + "/", deadline=time.monotonic() - 1)
+        time.sleep(0.05)
+        self.assertEqual(server.connections, 0)
+
+    def test_invalid_caller_deadline_is_refused(self):
+        server, base = self.serve(send(b"HTTP/1.1 200 OK\r\n\r\n"))
+        for bad in (float("nan"), float("inf"), "soon", True):
+            self.assertFetchError("timeout", base + "/", deadline=bad)
+        time.sleep(0.05)
+        self.assertEqual(server.connections, 0)
+
+    def test_later_caller_deadline_keeps_total_deadline(self):
+        _, base = self.serve(lambda conn, server: server.stall())
+        with mock.patch.object(gf, "TOTAL_DEADLINE", 0.6):
+            start = time.monotonic()
+            self.assertFetchError("timeout", base + "/", deadline=start + 60)
+        self.assertLess(time.monotonic() - start, 1.6)
+
+    def test_caller_deadline_with_ample_time_succeeds(self):
+        _, base = self.serve(send(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok"))
+        self.assertEqual(gf.safe_fetch(base + "/", deadline=time.monotonic() + 5).body, b"ok")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

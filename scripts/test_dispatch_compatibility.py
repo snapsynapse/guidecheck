@@ -145,7 +145,8 @@ def capture():
         guide_bytes = []
 
         def spy(url, *fetch_args, **fetch_kwargs):
-            response = fake_fetch(url, *fetch_args, **fetch_kwargs)
+            # Explicit adapter: the context no longer retries narrow fakes on TypeError.
+            response = hosted.adapt_fetcher(fake_fetch)(url, *fetch_args, **fetch_kwargs)
             if not guide_bytes:
                 guide_bytes.append(getattr(response, "body", b""))
             return response

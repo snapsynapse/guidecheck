@@ -31,16 +31,17 @@ class TransportBoundaryTests(unittest.TestCase):
             patch.object(gf, '_fetch_in_process', return_value=result) as transport,
         ):
             self.assertIs(gf.safe_fetch('https://example.com/'), result)
-            transport.assert_called_once_with('https://example.com/', request_profile='default', accept_override=None)
+            transport.assert_called_once_with('https://example.com/', request_profile='default', accept_override=None,
+                                              deadline=None)
             transport.reset_mock()
             self.assertIs(gf.safe_fetch('https://example.com/', 'variation-cli', 'application/dns-json'), result)
             transport.assert_called_once_with('https://example.com/', request_profile='variation-cli',
-                                              accept_override='application/dns-json')
+                                              accept_override='application/dns-json', deadline=None)
             transport.reset_mock()
             self.assertIs(gf.safe_fetch('https://example.com/', request_profile='variation-browser',
-                                        accept_override='text/plain'), result)
+                                        accept_override='text/plain', deadline=123.5), result)
             transport.assert_called_once_with('https://example.com/', request_profile='variation-browser',
-                                              accept_override='text/plain')
+                                              accept_override='text/plain', deadline=123.5)
 
     def test_public_entrypoint_preserves_fetch_error(self):
         error = gf.FetchError('blocked-target', 'the host resolves to a non-public address')
@@ -54,9 +55,12 @@ class TransportBoundaryTests(unittest.TestCase):
 
     def test_public_entrypoint_stays_synchronous_without_spawning(self):
         signature = inspect.signature(gf.safe_fetch)
-        self.assertEqual(list(signature.parameters), ['url', 'request_profile', 'accept_override'])
+        self.assertEqual(list(signature.parameters), ['url', 'request_profile', 'accept_override', 'deadline'])
         self.assertEqual(signature.parameters['request_profile'].default, 'default')
         self.assertIsNone(signature.parameters['accept_override'].default)
+        # SEC-003 slice 5: optional absolute caller deadline, keyword-only.
+        self.assertIs(signature.parameters['deadline'].kind, inspect.Parameter.KEYWORD_ONLY)
+        self.assertIsNone(signature.parameters['deadline'].default)
         self.assertFalse(inspect.iscoroutinefunction(gf.safe_fetch))
         with patch.object(worker.subprocess, 'Popen', side_effect=AssertionError('public fetch must not spawn')):
             with self.assertRaises(gf.FetchError) as raised:
