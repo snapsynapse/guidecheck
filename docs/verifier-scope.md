@@ -118,6 +118,10 @@ Temporary limitations:
   hosted request is capped by a seven-fetch outbound budget and one 20-second
   outbound deadline shared by its fetches; each hosted fetch runs in a
   supervised child process that is stopped when that deadline passes
+- the hosted verifier and the scanner's URL mode follow a redirect only to the
+  same host, or between a host and its `www.` form; any other redirect,
+  including to another subdomain of the same site, is refused as
+  `cross-host-redirect`. Publish a guide at the URL it is verified from
 - no Level 5 runtime conformance claim; Level 5 remains out of scope for the
   reference verifier
 

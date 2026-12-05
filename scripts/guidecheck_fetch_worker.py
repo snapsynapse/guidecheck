@@ -40,7 +40,7 @@ _MESSAGES = {
     'invalid-url': 'the URL is invalid',
     'dns-failed': 'the host could not be resolved',
     'blocked-target': 'the host resolves to a non-public address',
-    'cross-domain-redirect': 'the URL redirected to a different registered domain',
+    'cross-host-redirect': 'the URL redirected to a different host',
     'tls': 'the TLS certificate could not be verified',
     'timeout': 'the request exceeded the time limit',
     'connect-failed': 'the host could not be reached',

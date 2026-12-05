@@ -120,6 +120,7 @@ For public-web verification, the verifier MUST:
 - report every redirect hop
 - treat cross-origin redirects as findings
 - treat cross-registered-domain redirects as blocking for Level 2 and above
+- follow a redirect only to the same host, or between a host and its `www.` form, and treat any other redirect as blocking; a registered-domain comparison without a public suffix list that includes private suffixes cannot tell tenants of a shared hosting suffix apart
 - preserve final URL and original requested URL
 - record HTTP status code and response headers
 - reject compressed or transferred responses that expand beyond the verifier's configured maximum

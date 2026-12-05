@@ -99,6 +99,12 @@ All notable changes to GuideCheck's Human-Verifiable Assistant Guide profile and
 
 ### Fixed
 
+- Close SEC-004 and SEC-025: the hosted verifier and the scanner's URL mode
+  follow a redirect only to the same host, or between a host and its `www.`
+  form. Any other redirect, including to another subdomain of the same site
+  or between tenants of a shared hosting suffix, fails with the new error
+  code `cross-host-redirect`, which replaces `cross-domain-redirect`. The
+  approximate registered-domain helper is removed from the fetch module.
 - Close SEC-005, SEC-006 and SEC-013 for profile 2.0.0 by bringing the 2.0.0
   evaluator in line with its own normative text. An action that declares
   `code-executing` behind a command head no classification table recognizes

@@ -339,20 +339,46 @@ behavior; a guide that needs these checks declares 2.0.0. The draft profile
 declares 2.0.0 and relied on these gaps now scores lower, locally and on the
 hosted verifier once deployed.
 
-## Remaining remediation queue
+## SEC-004 closure
 
-This is the one finding remaining after delivered SEC-002 containment and
-the SEC-003, SEC-005 to SEC-014 closures. It retains its 2026-10-26 severity and
-evidence scope; no new full audit is claimed.
+Status: fixed on `main` on 2026-12-04, at Sam's choice of exact-host
+redirects. `safe_fetch` followed a redirect when the new host shared an
+approximate registered domain with the first host, computed from the last
+labels and a short list of multi-label suffixes. Tenants of a shared hosting
+suffix such as `github.io` or `vercel.app` therefore looked like one site, and
+the later SEC-025 noted that the comparison also ran on raw text, so IP
+literals and non-ASCII labels could match by accident. No private-network
+target was reachable this way; every hop is still re-resolved and checked.
 
-| Order | Finding | Severity | Next bounded work |
-|---|---|---|---|
-| 5 | SEC-004: cross-tenant redirect boundary | Medium | Decide exact-host redirects versus a maintained PSL including private suffixes. No private-network SSRF bypass was demonstrated. |
+A redirect now keeps the exact host, compared without regard to case or a
+trailing dot, with one exception Sam approved: a host and its `www.` form, in
+either direction, one step only. Any other redirect, including to another
+subdomain of the same site, fails with the new error code
+`cross-host-redirect`, which replaces `cross-domain-redirect`. The approximate
+domain helper and its suffix list are removed from the fetch module. This
+closes SEC-004 and SEC-025 without a public suffix list to maintain.
 
-SEC-004's approximate domain helper is unchanged; neither the SEC-002 nor the
-SEC-003 work establishes an exact tenant boundary. SEC-014, the stated
-precondition for any future release tag, is closed; the release-ref gate must
-stay in the `build` job ahead of any build or signing step.
+Compatibility: the hosted verifier and the scanner's URL mode now refuse a
+guide served through a same-site redirect to another host; the author
+publishes the guide at the URL it is verified from. Guide profile 2.0.0 asks
+verifiers to block cross-registered-domain redirects and report other
+cross-origin ones; blocking every cross-host redirect is stricter and stays
+within it. The 3.0.0 draft's verifier-conformance now states the exact-host
+rule. The frozen legacy verifier's separate domain helper, used only for
+metadata warnings, is unchanged. Tests in `test_fetch_safety.py`,
+`test_fetch_replay.py` and `test_fetch_loopback.py` cover the exact-host,
+`www.`, shared-suffix and IP-literal cases; per-hop IP and DNS re-checks are
+still exercised through the `www.` exception.
+
+## Remediation queue state
+
+Every finding from the 2026-10-26 audit, SEC-001 to SEC-014, is now closed or,
+for SEC-005, SEC-006 and SEC-013, closed for profile 2.0.0 with frozen
+legacy and 1.0.0 behavior recorded above. SEC-014, the stated precondition
+for any future release tag, is closed; the release-ref gate must stay in the
+`build` job ahead of any build or signing step. Findings first recorded by
+the 2026-11-11 and 2026-11-22 audits that are not named in this record keep
+the status those audits and the roadmap give them.
 
 Governance observations, DNS-parser ambiguity, in-memory abuse controls, and
 optional response-header hardening remain separate follow-up in the original

@@ -300,9 +300,9 @@ class LoopbackTransport(unittest.TestCase):
         self.assertEqual(result.redirects, [{"from": base + "/start", "to": base + "/final", "status": 302}])
         self.assertEqual(server.connections, 2)
 
-    def test_redirect_to_another_domain_is_rejected_before_connecting(self):
+    def test_redirect_to_another_host_is_rejected_before_connecting(self):
         server, base = self.serve(send(b"HTTP/1.1 301 Moved\r\nLocation: https://elsewhere.example/\r\n\r\n"))
-        self.assertFetchError("cross-domain-redirect", base + "/")
+        self.assertFetchError("cross-host-redirect", base + "/")
         self.assertEqual(server.connections, 1)
 
     # TLS ----------------------------------------------------------------------

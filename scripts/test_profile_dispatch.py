@@ -259,7 +259,7 @@ class ProfileDispatchTests(unittest.TestCase):
                     # Keep the historical record intact and pin the replacement;
                     # evaluator/profile/guide digests and report replays stay frozen.
                     self.assertEqual(digest, "87bcb051610ab85d10faf2bf9d11bdda8b58b5d6982e3e778e9165f48e1a6479")
-                    digest = "09c3d754f030f6e1ad31a0a976640f9c66e2505c18b384d7bb38088bd3a9635f"
+                    digest = "e153ac8c0d7a4e2b91794477c5be740a070aff330d3c70527021383205124499"
                 self.assertEqual(hashlib.sha256((ROOT / name).read_bytes()).hexdigest(), digest)
 
 

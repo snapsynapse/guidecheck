@@ -49,11 +49,19 @@ def expect_fetch_error(name: str, url: str, code: str) -> None:
         print("     expected FetchError, fetch returned a result")
 
 
-def test_registered_domain() -> None:
-    check("regdom plain", gf.registered_domain("example.com") == "example.com")
-    check("regdom subdomain", gf.registered_domain("a.b.example.com") == "example.com")
-    check("regdom co.uk", gf.registered_domain("shop.example.co.uk") == "example.co.uk")
-    check("regdom bare host", gf.registered_domain("localhost") == "localhost")
+def test_redirect_host_allowed() -> None:
+    allowed = gf.redirect_host_allowed
+    check("redirect same host", allowed("example.com", "example.com"))
+    check("redirect case and trailing dot", allowed("Example.COM.", "example.com"))
+    check("redirect apex to www", allowed("example.com", "www.example.com"))
+    check("redirect www to apex", allowed("www.example.com", "example.com"))
+    check("redirect subdomain refused", not allowed("example.com", "docs.example.com"))
+    check("redirect sibling subdomain refused", not allowed("a.example.com", "b.example.com"))
+    check("redirect shared suffix tenants refused", not allowed("publisher.github.io", "other.github.io"))
+    check("redirect double www refused", not allowed("example.com", "www.www.example.com"))
+    check("redirect www of another host refused", not allowed("example.com", "www.example.net"))
+    check("redirect ip literal refused", not allowed("203.0.113.7", "8.8.113.7"))
+    check("redirect empty refused", not allowed("", "example.com"))
 
 
 def test_ip_blocklist() -> None:
@@ -106,7 +114,7 @@ def test_looks_like_html() -> None:
 
 
 def main() -> int:
-    test_registered_domain()
+    test_redirect_host_allowed()
     test_ip_blocklist()
     test_scheme_rejection()
     test_ssrf_targets()
