@@ -326,7 +326,7 @@ def post_with_headers(payload, fetch, headers):
         else:
             request.headers[name] = value
     original = hv.safe_fetch
-    hv.safe_fetch = fetch
+    hv.safe_fetch = ha.adapt_fetcher(fetch)
     hv._rate_hits.clear()
     log = io.StringIO()
     try:

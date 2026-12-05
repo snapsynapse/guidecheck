@@ -24,6 +24,7 @@ from __future__ import annotations
 import http.client
 import hashlib
 import ipaddress
+import math
 import socket
 import ssl
 import time
@@ -160,15 +161,15 @@ def _open_tls(host: str, port: int, ip: str, timeout: float = CONNECT_TIMEOUT) -
         raise
 
 
-def _remaining(start: float) -> float:
-    """Seconds left in this request's TOTAL_DEADLINE; expired raises timeout."""
-    left = TOTAL_DEADLINE - (time.monotonic() - start)
+def _remaining(expires: float) -> float:
+    """Seconds left before `expires` (monotonic); expired raises timeout."""
+    left = expires - time.monotonic()
     if left <= 0:
         raise FetchError("timeout", "the request exceeded the time limit")
     return left
 
 
-def _phase_timeout(sock, start: float) -> None:
+def _phase_timeout(sock, expires: float) -> None:
     """Cap the next socket phase by the remaining budget.
 
     The per-operation ceiling stays CONNECT_TIMEOUT, the timeout the TLS socket
@@ -178,7 +179,7 @@ def _phase_timeout(sock, start: float) -> None:
     """
     setter = getattr(sock, "settimeout", None)
     if setter is not None:
-        setter(min(CONNECT_TIMEOUT, _remaining(start)))
+        setter(min(CONNECT_TIMEOUT, _remaining(expires)))
 
 
 def _request_headers(request_profile: str = "default", accept_override: str | None = None) -> dict[str, str]:
@@ -212,7 +213,13 @@ def variation_request_profile(url: str, day: str) -> str:
     return names[digest[0] % len(names)]
 
 
-def safe_fetch(url: str, request_profile: str = "default", accept_override: str | None = None) -> FetchResult:
+def safe_fetch(
+    url: str,
+    request_profile: str = "default",
+    accept_override: str | None = None,
+    *,
+    deadline: float | None = None,
+) -> FetchResult:
     """Fetch a public guide URL with SSRF, size, redirect, and timeout limits.
 
     Raises FetchError with a sanitized message on any rejection or failure.
@@ -221,19 +228,37 @@ def safe_fetch(url: str, request_profile: str = "default", accept_override: str 
     text-plain default (currently used by the DNS-over-HTTPS anchor path,
     which needs `application/dns-json`). All other SSRF, size, redirect, and
     timeout controls are unchanged.
+
+    `deadline` is an optional absolute `time.monotonic()` value. The fetch
+    stops at the earlier of it and TOTAL_DEADLINE; callers use it to share one
+    budget across several fetches. It caps each socket phase, not DNS
+    resolution or a peer that keeps sending within one phase.
     """
-    return _fetch_in_process(url, request_profile=request_profile, accept_override=accept_override)
+    return _fetch_in_process(
+        url, request_profile=request_profile, accept_override=accept_override, deadline=deadline
+    )
 
 
-def _fetch_in_process(url: str, request_profile: str = "default", accept_override: str | None = None) -> FetchResult:
+def _fetch_in_process(
+    url: str,
+    request_profile: str = "default",
+    accept_override: str | None = None,
+    *,
+    deadline: float | None = None,
+) -> FetchResult:
     """Run the synchronous transport directly, including inside the fixed worker."""
     start = time.monotonic()
+    expires = start + TOTAL_DEADLINE
+    if deadline is not None:
+        if isinstance(deadline, bool) or not isinstance(deadline, (int, float)) or not math.isfinite(deadline):
+            raise FetchError("timeout", "the request exceeded the time limit")
+        expires = min(expires, deadline)
     current = url
     redirects: list[dict[str, object]] = []
     origin_domain: str | None = None
 
     for _ in range(MAX_REDIRECTS + 1):
-        _remaining(start)
+        _remaining(expires)
 
         parts = urlsplit(current)
         if parts.scheme != "https":
@@ -253,7 +278,7 @@ def _fetch_in_process(url: str, request_profile: str = "default", accept_overrid
             )
 
         addrs = _resolve(host, port)
-        connect_budget = min(CONNECT_TIMEOUT, _remaining(start))
+        connect_budget = min(CONNECT_TIMEOUT, _remaining(expires))
         path = parts.path or "/"
         if parts.query:
             path = f"{path}?{parts.query}"
@@ -270,9 +295,9 @@ def _fetch_in_process(url: str, request_profile: str = "default", accept_overrid
         conn = http.client.HTTPSConnection(host, port, timeout=READ_TIMEOUT)
         conn.sock = tls
         try:
-            _phase_timeout(tls, start)
+            _phase_timeout(tls, expires)
             conn.request("GET", path, headers=_request_headers(request_profile, accept_override))
-            _phase_timeout(tls, start)
+            _phase_timeout(tls, expires)
             response = conn.getresponse()
             status = response.status
 
@@ -292,7 +317,7 @@ def _fetch_in_process(url: str, request_profile: str = "default", accept_overrid
             length = response.getheader("Content-Length")
             if length and length.strip().isdigit() and int(length) > MAX_BYTES:
                 raise FetchError("too-large", "the guide exceeds the size limit")
-            _phase_timeout(tls, start)
+            _phase_timeout(tls, expires)
             body = response.read(MAX_BYTES + 1)
             if len(body) > MAX_BYTES:
                 raise FetchError("too-large", "the guide exceeds the size limit")

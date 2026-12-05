@@ -66,6 +66,12 @@ HOSTED_VERSION = LEGACY_ENGINE_VERSION
 WELL_KNOWN_PATH = "/.well-known/assistant-guide.txt"
 MAX_REQUEST_BODY = 4096
 MAX_OUTBOUND_FETCHES = 7
+# One outbound-I/O budget shared by every fetch in a request (SEC-003). The
+# function is stopped at maxDuration (30 s in vercel.json, about 30.7 s observed
+# on 2026-11-25); handler work outside fetches measured about 3 ms. 20 s leaves
+# about 10 s for platform overhead and for DNS resolution, which the
+# in-process transport cannot bound.
+HOSTED_OUTBOUND_BUDGET = 20.0
 # Every supported profile caps a guide at 8192 bytes. A larger file cannot
 # conform, and the content checks are not linear in input size, so the hosted
 # path refuses it before any evaluator runs instead of reporting on it.
@@ -106,11 +112,25 @@ AGENT_CHOICES = {
 
 
 class HostedFetchContext:
-    """Per-request fetch budget and exact fetch cache."""
+    """Per-request fetch budget, shared outbound deadline and exact fetch cache.
 
-    def __init__(self, fetcher=safe_fetch, max_fetches: int = MAX_OUTBOUND_FETCHES) -> None:
+    The fetcher must accept `request_profile`, `accept_override` and keyword
+    `deadline`, as `safe_fetch` does. Every fetch receives the same absolute
+    deadline, so the request's outbound I/O ends within `budget` seconds of
+    the context's creation, apart from what the transport cannot bound.
+    """
+
+    def __init__(
+        self,
+        fetcher=safe_fetch,
+        max_fetches: int = MAX_OUTBOUND_FETCHES,
+        budget: float = HOSTED_OUTBOUND_BUDGET,
+        clock=time.monotonic,
+    ) -> None:
         self.fetcher = fetcher
         self.max_fetches = max_fetches
+        self.clock = clock
+        self.deadline = clock() + budget
         self.cache = {}
         self.evidence = {}
         self.outbound_fetches = 0
@@ -119,20 +139,15 @@ class HostedFetchContext:
         key = (url, request_profile, accept_override)
         if key in self.cache:
             return self.cache[key]
-        if self.outbound_fetches >= self.max_fetches:
+        if self.outbound_fetches >= self.max_fetches or self.clock() >= self.deadline:
             raise FetchError("fetch-budget-exhausted", "the verification fetch budget was exhausted")
         self.outbound_fetches += 1
-        if request_profile == "default" and accept_override is None:
-            fetched = self.fetcher(url)
-        else:
-            try:
-                fetched = self.fetcher(url, request_profile=request_profile, accept_override=accept_override)
-            except TypeError:
-                # Fall back to legacy fetcher signatures used by older test stubs.
-                try:
-                    fetched = self.fetcher(url, request_profile=request_profile)
-                except TypeError:
-                    fetched = self.fetcher(url)
+        fetched = self.fetcher(
+            url,
+            request_profile=request_profile,
+            accept_override=accept_override,
+            deadline=self.deadline,
+        )
         self.cache[key] = fetched
         return fetched
 
