@@ -285,10 +285,28 @@ a test holds every origin-probe file name to the directory inventory.
 outranking an incomplete surface, a complete clean scan and the new
 inventory entry.
 
+## SEC-011 and SEC-012 closure
+
+Status: closed on 2026-12-04 after verification; no source change was needed.
+Both were fixed by earlier hardening that predates this record's queue update.
+
+SEC-011: one escaper (`printable_label`) covers surface names, notes, final
+URLs and error text in the scanner's text output, while JSON keeps the raw
+name under JSON escaping. `scripts/test_scanner_hardening.py` covers names
+that carry newlines or escape sequences, remote final URLs and error text.
+
+SEC-012: the hosted handler returns a structured `bad-request` for a body that
+is not UTF-8 or not JSON, and `invalid-url` for a URL that cannot be parsed,
+including inside the scheme refusal; a URL with userinfo is refused without
+being echoed or logged. `scripts/test_hosted_request_containment.py` covers
+these cases. Production at `db0ac54` returned both 400s on 2026-12-04.
+Evidence: `out/security-sec011-012-2026-12-04/` (local). The local CLI's
+handling of evaluator faults is a later finding and is not part of SEC-012.
+
 ## Remaining remediation queue
 
-These are the six findings remaining after delivered SEC-002 containment and
-the SEC-003, SEC-007, SEC-008, SEC-009, SEC-010 and SEC-014 closures. They retain their 2026-10-26 severity and
+These are the four findings remaining after delivered SEC-002 containment and
+the SEC-003, SEC-007 to SEC-012 and SEC-014 closures. They retain their 2026-10-26 severity and
 evidence scope; no new full audit is claimed.
 
 | Order | Finding | Severity | Next bounded work |
@@ -297,8 +315,6 @@ evidence scope; no new full audit is claimed.
 | 4 | SEC-006: redirection target escapes cwd | Medium | Reject outside/unresolved targets in an explicitly selected static policy; runtime symlinks remain separate. 2026-11-22: the draft profile 3.0.0 (`profiles/3.0.0/`, evaluator and fixtures in review, unreleased) removes this class by construction. Released profiles are unchanged and this row stays open until 3.0.0 is released. |
 | 4 | SEC-013: empty manifest release fields | Low | Resolve modern value validation and release-reference reachability separately from frozen behavior and fetch-budget design. |
 | 5 | SEC-004: cross-tenant redirect boundary | Medium | Decide exact-host redirects versus a maintained PSL including private suffixes. No private-network SSRF bypass was demonstrated. |
-| 6 | SEC-011: unsanitized surface labels | Low | Escape controls in text output while retaining identities through JSON escaping. |
-| 6 | SEC-012: malformed API input | Low | Normalize expected encoding/URL parse failures to sanitized 400 responses. |
 
 SEC-004's approximate domain helper is unchanged; neither the SEC-002 nor the
 SEC-003 work establishes an exact tenant boundary. SEC-014, the stated

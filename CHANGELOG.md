@@ -99,6 +99,9 @@ All notable changes to GuideCheck's Human-Verifiable Assistant Guide profile and
 
 ### Fixed
 
+- Record SEC-011 and SEC-012 as closed: earlier hardening already escapes
+  scanner text output and returns structured 400 responses for malformed
+  hosted requests; tests and a production check confirm both.
 - Close SEC-008, SEC-009 and SEC-010: incomplete scans no longer report
   success, and directory mode now scans `llms.txt`, which URL mode already
   probed.
