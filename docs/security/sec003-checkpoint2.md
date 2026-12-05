@@ -171,7 +171,7 @@ an agent's approval for project deletion.
    - Evidence: `out/security-sec003-slice5-2026-12-04/`.
    Preserve SEC-002 unread redirect cleanup, SSRF, TLS validation, frozen
    reports and guide/manifest/anchor bytes in later slices.
-5. Slice 4, 2026-12-05: worker activation for the hosted path.
+5. Slice 4, 2026-12-04: worker activation for the hosted path.
    - `api/verify.py` fetches through `supervised_fetch`, passing the shared
      20-second deadline. The parent stops and reaps a child when the deadline
      passes, so DNS resolution and a slowly sending peer are now bounded for
@@ -185,6 +185,6 @@ an agent's approval for project deletion.
      that a spent budget spawns nothing.
    - Evidence: `out/security-sec003-slice4-2026-12-05/`.
 
-SEC-003 closes when slice 4 is deployed and verified in production; record
-that in `maintenance.md`. No Level 5 runtime claim is made. The audit stays
+SEC-003 closed on 2026-12-04 after slice 4 was deployed and verified in
+production; see `maintenance.md`. No Level 5 runtime claim is made. The audit stays
 untracked and the sponsors handoff is unchanged.
