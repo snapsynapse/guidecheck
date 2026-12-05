@@ -110,7 +110,7 @@ def with_fake_fetch(responses: list[FakeResponse], url: str, resolver=None):
     FakeConnection.requests = []
     FakeConnection.instances = []
     gf._resolve = resolver or (lambda host, port: ["93.184.216.34"])
-    gf._open_tls = lambda host, port, ip: object()
+    gf._open_tls = lambda host, port, ip, timeout=None: object()
     gf.http.client.HTTPSConnection = FakeConnection
     try:
         return gf.safe_fetch(url)

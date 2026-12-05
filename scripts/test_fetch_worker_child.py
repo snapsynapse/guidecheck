@@ -53,7 +53,7 @@ def fetcher(url, request_profile='default', accept_override=None):
         if mode == '/dns-block':
             block()
         return ['93.184.216.34']
-    def tls(host, port, ip):
+    def tls(host, port, ip, timeout=None):
         if mode == '/tls-block':
             block()
         return object()

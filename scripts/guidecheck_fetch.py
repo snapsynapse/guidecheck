@@ -145,15 +145,40 @@ def _resolve(host: str, port: int) -> list[str]:
     return addrs
 
 
-def _open_tls(host: str, port: int, ip: str) -> ssl.SSLSocket:
-    """Connect to a vetted IP and complete a TLS handshake verified for host."""
-    raw = socket.create_connection((ip, port), timeout=CONNECT_TIMEOUT)
+def _open_tls(host: str, port: int, ip: str, timeout: float = CONNECT_TIMEOUT) -> ssl.SSLSocket:
+    """Connect to a vetted IP and complete a TLS handshake verified for host.
+
+    `timeout` bounds the connect and the handshake separately; callers pass
+    the remaining request budget when it is shorter than CONNECT_TIMEOUT.
+    """
+    raw = socket.create_connection((ip, port), timeout=timeout)
     context = ssl.create_default_context()
     try:
         return context.wrap_socket(raw, server_hostname=host)
     except Exception:
         raw.close()
         raise
+
+
+def _remaining(start: float) -> float:
+    """Seconds left in this request's TOTAL_DEADLINE; expired raises timeout."""
+    left = TOTAL_DEADLINE - (time.monotonic() - start)
+    if left <= 0:
+        raise FetchError("timeout", "the request exceeded the time limit")
+    return left
+
+
+def _phase_timeout(sock, start: float) -> None:
+    """Cap the next socket phase by the remaining budget.
+
+    The per-operation ceiling stays CONNECT_TIMEOUT, the timeout the TLS socket
+    already carries from create_connection. Each phase starts with no more than
+    the time left, but a peer that keeps sending can still stretch one phase;
+    an absolute bound needs the supervised worker.
+    """
+    setter = getattr(sock, "settimeout", None)
+    if setter is not None:
+        setter(min(CONNECT_TIMEOUT, _remaining(start)))
 
 
 def _request_headers(request_profile: str = "default", accept_override: str | None = None) -> dict[str, str]:
@@ -208,8 +233,7 @@ def _fetch_in_process(url: str, request_profile: str = "default", accept_overrid
     origin_domain: str | None = None
 
     for _ in range(MAX_REDIRECTS + 1):
-        if time.monotonic() - start > TOTAL_DEADLINE:
-            raise FetchError("timeout", "the request exceeded the time limit")
+        _remaining(start)
 
         parts = urlsplit(current)
         if parts.scheme != "https":
@@ -229,12 +253,13 @@ def _fetch_in_process(url: str, request_profile: str = "default", accept_overrid
             )
 
         addrs = _resolve(host, port)
+        connect_budget = min(CONNECT_TIMEOUT, _remaining(start))
         path = parts.path or "/"
         if parts.query:
             path = f"{path}?{parts.query}"
 
         try:
-            tls = _open_tls(host, port, addrs[0])
+            tls = _open_tls(host, port, addrs[0], timeout=connect_budget)
         except ssl.SSLError:
             raise FetchError("tls", "the TLS certificate could not be verified")
         except (socket.timeout, TimeoutError):
@@ -245,7 +270,9 @@ def _fetch_in_process(url: str, request_profile: str = "default", accept_overrid
         conn = http.client.HTTPSConnection(host, port, timeout=READ_TIMEOUT)
         conn.sock = tls
         try:
+            _phase_timeout(tls, start)
             conn.request("GET", path, headers=_request_headers(request_profile, accept_override))
+            _phase_timeout(tls, start)
             response = conn.getresponse()
             status = response.status
 
@@ -265,6 +292,7 @@ def _fetch_in_process(url: str, request_profile: str = "default", accept_overrid
             length = response.getheader("Content-Length")
             if length and length.strip().isdigit() and int(length) > MAX_BYTES:
                 raise FetchError("too-large", "the guide exceeds the size limit")
+            _phase_timeout(tls, start)
             body = response.read(MAX_BYTES + 1)
             if len(body) > MAX_BYTES:
                 raise FetchError("too-large", "the guide exceeds the size limit")
@@ -286,7 +314,7 @@ def _fetch_in_process(url: str, request_profile: str = "default", accept_overrid
             raise
         except (socket.timeout, TimeoutError):
             raise FetchError("timeout", "the connection timed out")
-        except OSError:
+        except (OSError, http.client.HTTPException):
             raise FetchError("read-failed", "the response could not be read")
         finally:
             try:
