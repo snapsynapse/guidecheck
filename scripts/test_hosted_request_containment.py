@@ -325,15 +325,15 @@ def post_with_headers(payload, fetch, headers):
             request.headers.pop(name, None)
         else:
             request.headers[name] = value
-    original = hv.safe_fetch
-    hv.safe_fetch = ha.adapt_fetcher(fetch)
+    original = hv.hosted_fetch
+    hv.hosted_fetch = ha.adapt_fetcher(fetch)
     hv._rate_hits.clear()
     log = io.StringIO()
     try:
         with redirect_stdout(log):
             hv.handler.do_POST(request)
     finally:
-        hv.safe_fetch = original
+        hv.hosted_fetch = original
         hv._rate_hits.clear()
     events = [json.loads(line) for line in log.getvalue().splitlines() if line.startswith("{")]
     return request, (events[-1] if events else None)

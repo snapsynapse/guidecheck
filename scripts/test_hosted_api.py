@@ -8,6 +8,7 @@ stubbed fetch results. They do not open sockets or make outbound requests.
 
 from __future__ import annotations
 
+import contextlib
 import inspect
 import io
 import json
@@ -115,14 +116,14 @@ def run_post(payload: object, fake_fetch, ip: str = "203.0.113.10") -> FakeReque
 
 def _post(payload: object, fake_fetch, ip: str = "203.0.113.10") -> FakeRequest:
     """run_post without the name the compatibility replays record."""
-    original_fetch = hv.safe_fetch
-    hv.safe_fetch = adapt_fetcher(fake_fetch)
+    original_fetch = hv.hosted_fetch
+    hv.hosted_fetch = adapt_fetcher(fake_fetch)
     hv._rate_hits.clear()
     request = FakeRequest(payload, ip=ip)
     try:
         hv.handler.do_POST(request)  # type: ignore[arg-type]
     finally:
-        hv.safe_fetch = original_fetch
+        hv.hosted_fetch = original_fetch
         hv._rate_hits.clear()
     return request
 
@@ -1021,6 +1022,47 @@ def test_handler_shares_one_deadline() -> None:
           bool(deadlines) and before + hv.HOSTED_OUTBOUND_BUDGET <= deadlines[0] <= after + hv.HOSTED_OUTBOUND_BUDGET)
 
 
+def test_hosted_fetch_is_supervised() -> None:
+    """SEC-003 slice 4: the hosted path fetches through the supervised worker."""
+    import guidecheck_fetch_worker as worker
+    from unittest import mock
+
+    check("handler fetcher is supervised_fetch", hv.hosted_fetch is worker.supervised_fetch)
+    check("context default fetcher is supervised_fetch",
+          hv.HostedFetchContext().fetcher is worker.supervised_fetch)
+    check("worker capacity is 4", worker._SUPERVISOR.gate._initial_value == worker.WORKER_CAPACITY == 4)
+
+    # A real child process: the IP literal resolves offline and is refused
+    # inside the child, so no network traffic is needed.
+    context = hv.HostedFetchContext()
+    try:
+        context.fetch("https://127.0.0.1/.well-known/assistant-guide.txt")
+        check("supervised fetch refuses loopback", False)
+    except FetchError as exc:
+        check("supervised fetch refuses loopback", exc.code == "blocked-target", exc.code)
+    check("supervised child reaped", worker._SUPERVISOR.active == {})
+
+    with mock.patch.object(worker.subprocess, "Popen", side_effect=AssertionError("must not spawn")):
+        expired = hv.HostedFetchContext(budget=0)
+        try:
+            expired.fetch("https://example.com/")
+            check("spent budget spawns no worker", False)
+        except FetchError as exc:
+            check("spent budget spawns no worker", exc.code == "fetch-budget-exhausted")
+
+    request = FakeRequest({"url": "https://127.0.0.1/.well-known/assistant-guide.txt"})
+    hv._rate_hits.clear()
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            hv.handler.do_POST(request)  # type: ignore[arg-type]
+    finally:
+        hv._rate_hits.clear()
+    body = request.body or {}
+    check("handler refuses loopback through the worker",
+          request.status == 400 and json.dumps(body).count("blocked-target") >= 1, f"{request.status} {body}")
+    check("handler leaves no worker behind", worker._SUPERVISOR.active == {})
+
+
 def test_not_found() -> None:
     request = run_post(
         {"url": "https://example.com/"},
@@ -1059,9 +1101,9 @@ def test_errors() -> None:
 
 
 def test_rate_limit() -> None:
-    original_fetch = hv.safe_fetch
+    original_fetch = hv.hosted_fetch
     data = (ROOT / "fixtures" / "valid" / "level-3" / "guide.txt").read_bytes()
-    hv.safe_fetch = adapt_fetcher(lambda checked: fetched(checked, 200, data))
+    hv.hosted_fetch = adapt_fetcher(lambda checked: fetched(checked, 200, data))
     hv._rate_hits.clear()
     try:
         last = None
@@ -1071,7 +1113,7 @@ def test_rate_limit() -> None:
             last = request
         check("rate limit", last is not None and last.status == 429)
     finally:
-        hv.safe_fetch = original_fetch
+        hv.hosted_fetch = original_fetch
         hv._rate_hits.clear()
 
 
@@ -1123,6 +1165,7 @@ def main() -> int:
     test_shared_outbound_deadline()
     test_fetcher_type_error_not_retried()
     test_handler_shares_one_deadline()
+    test_hosted_fetch_is_supervised()
     test_not_found()
     test_not_a_guide()
     test_errors()

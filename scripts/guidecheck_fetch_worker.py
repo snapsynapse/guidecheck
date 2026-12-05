@@ -1,7 +1,9 @@
-"""Experimental SEC-003 worker boundary; not wired into the API or scanner.
+"""SEC-003 supervised fetch boundary used by the hosted verifier.
 
-POSIX candidate only. A fixed child runs the existing transport. The parent
-bounds admission, IPC, completion and cleanup; no guide commands are executed.
+The hosted API (api/verify.py) fetches through `supervised_fetch`; the scanner
+and local CLI keep the in-process transport. POSIX only. A fixed child runs the
+existing transport. The parent bounds admission, IPC, completion and cleanup;
+no guide commands are executed.
 """
 from __future__ import annotations
 
@@ -28,6 +30,10 @@ MAX_INPUT = 64 * 1024
 # This is a separate IPC envelope cap, not a profile or guide-size change.
 MAX_OUTPUT = 2 * 1024 * 1024
 TERM_GRACE = 0.05
+# Children admitted at once per process. On Vercel, concurrent requests share
+# one handler process, so this cap is shared across them; each child measured
+# about 29 MB resident on 2026-11-25. Admission waits consume the caller's deadline.
+WORKER_CAPACITY = 4
 KILL_GRACE = 0.5
 _MESSAGES = {
     'scheme': 'only https guide URLs are accepted',
@@ -249,7 +255,7 @@ class _Supervisor:
                     raise _error() from None
 
 
-_SUPERVISOR = _Supervisor()
+_SUPERVISOR = _Supervisor(capacity=WORKER_CAPACITY)
 
 
 def supervised_fetch(url, request_profile='default', accept_override=None, *, deadline=None):
