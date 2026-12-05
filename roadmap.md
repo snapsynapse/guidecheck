@@ -44,8 +44,8 @@ foundations are not implementation tasks to repeat.
   digest expectation. SEC-003 absolute-deadline enforcement followed separately and closed on 2026-12-04; the security maintenance
   record owns the remaining findings and dated delivery evidence. The original
   audit stays local and untracked.
-- Sponsors setup remains in the separate 2026-10-23 handoff. SPONSORS.md and
-  .github/FUNDING.yml are pending an owning-entity wording decision.
+- Sponsors setup: SPONSORS.md and .github/FUNDING.yml landed on 2026-11-24
+  (`a632505`).
 - SEC-003 closed 2026-12-04: hosted fetches run in the supervised worker under
   a shared 20-second deadline. See [maintenance](docs/security/maintenance.md).
   Possible follow-up: report `dns-failed` accurately on the function runtime.
