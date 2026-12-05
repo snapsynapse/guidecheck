@@ -173,5 +173,39 @@ class ReleaseRefGateTests(unittest.TestCase):
         self.assertEqual(self.failed("v3.1.4"), {"allowed-signers-on-main"})
 
 
+class SoftwareVersionReadTests(unittest.TestCase):
+    """The gate reads the version by pattern; the archives are named by import.
+
+    The Makefile names the release archives from the imported
+    GUIDECHECK_VERSION. The gate deliberately does not import the tagged tree,
+    so the two reads must agree. This test runs in make test, which the release
+    build job runs after the gate and before any archive is built, so a
+    constants file whose imported value differs from its pattern-read value
+    stops the release before anything is named or signed.
+    """
+
+    def test_pattern_read_matches_imported_version(self):
+        import guidecheck_constants
+
+        repo = Path(__file__).resolve().parents[1]
+        self.assertEqual(gate.software_version(repo), guidecheck_constants.GUIDECHECK_VERSION)
+
+    def test_pattern_read_refuses_forms_it_cannot_pin(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            (root / "scripts").mkdir()
+            constants = root / "scripts" / "guidecheck_constants.py"
+            for text in ('GUIDECHECK_VERSION: str = "3.1.4"\n',
+                         "GUIDECHECK_VERSION = '3.1.4'\n",
+                         'GUIDECHECK_VERSION = "3.1.4"  # comment\n',
+                         'GUIDECHECK_VERSION = "3.1.4"\nGUIDECHECK_VERSION = "3.1.5"\n',
+                         ""):
+                with self.subTest(text):
+                    constants.write_text(text, encoding="utf-8")
+                    self.assertIsNone(gate.software_version(root))
+            constants.unlink()
+            self.assertIsNone(gate.software_version(root))
+
+
 if __name__ == "__main__":
     unittest.main()

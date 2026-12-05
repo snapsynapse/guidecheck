@@ -102,6 +102,10 @@ All notable changes to GuideCheck's Human-Verifiable Assistant Guide profile and
   context no longer retries a fetcher on `TypeError`. The local CLI and scanner
   keep the in-process transport. Profiles, schemas, fixtures and guide bytes
   are unchanged.
+- Close SEC-014: the release-ref gate below already requires the tag to equal
+  `GUIDECHECK_VERSION` before any build or signing. A new test requires the
+  gate's pattern read of that constant to agree with the imported value that
+  names the release archives. The workflow is unchanged.
 - Harden how the scanner reads, names and prints untrusted input. Directory
   mode no longer reads a surface through a symbolic link or outside the
   scanned tree, and lists the links it did not follow. A file is read only up

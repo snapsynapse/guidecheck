@@ -218,11 +218,38 @@ Observation, not a finding: on the function runtime an unresolvable host is
 reported as `fetch-failed`, not `dns-failed`, in both the earlier in-process
 path and the worker; locally both report `dns-failed`. The fetch fails closed.
 
+## SEC-014 closure
+
+Status: closed on 2026-12-04. No new release control was needed: the guard
+added on `main` in `80f0440` (2026-11-22, after `v2.0.0`, so first exercised
+by the next release tag) already meets the remediation. `scripts/check_release_ref.py` runs as the first check in the
+release workflow's read-only `build` job, before `make test`, the archive builds
+and any signing. It refuses the tag unless the name is exactly
+`v<major>.<minor>.<patch>` (no missing `v`, pre-release or build suffix), equals
+`GUIDECHECK_VERSION`, has matching `RELEASE_NOTES-<version>.md`, is an annotated
+tag signed by a key in `.github/allowed_signers` read from `main`, points at the
+commit being built, and that commit is on `main`. The `publish` job, which holds
+the signing and write permissions, has `needs: build` and does not run when the
+gate fails.
+
+`scripts/test_release_ref_gate.py` covers each refusal with throwaway
+repositories and keys. This closure adds one assertion: the gate reads the
+version by pattern without importing the tagged tree, while the Makefile names
+the archives from the imported value, so a test now requires the two reads to
+agree and checks that forms the pattern cannot pin fail closed. That test runs
+in `make test` inside the `build` job, before any archive is built. Evidence:
+`out/security-sec014-2026-12-04/` (local). No tag was created and no workflow
+file changed.
+
+The stated limit is unchanged: the gate lives in the tagged tree, so an actor
+able to push both a tag and a workflow change can remove it. Repository rules
+and credential scoping cover that actor.
+
 ## Remaining remediation queue
 
-These are the eleven findings remaining after delivered SEC-002 containment and
-SEC-003 closure. They retain their 2026-10-26 severity and evidence scope; no new
-full audit is claimed.
+These are the ten findings remaining after delivered SEC-002 containment and
+the SEC-003 and SEC-014 closures. They retain their 2026-10-26 severity and
+evidence scope; no new full audit is claimed.
 
 | Order | Finding | Severity | Next bounded work |
 |---|---|---|---|
@@ -236,11 +263,11 @@ full audit is claimed.
 | 5 | SEC-004: cross-tenant redirect boundary | Medium | Decide exact-host redirects versus a maintained PSL including private suffixes. No private-network SSRF bypass was demonstrated. |
 | 6 | SEC-011: unsanitized surface labels | Low | Escape controls in text output while retaining identities through JSON escaping. |
 | 6 | SEC-012: malformed API input | Low | Normalize expected encoding/URL parse failures to sanitized 400 responses. |
-| 6 | SEC-014: release tag/version mismatch | Low | Require exact tag/software-version equality before build/signing. No existing mislabeled release is asserted. |
 
 SEC-004's approximate domain helper is unchanged; neither the SEC-002 nor the
-SEC-003 work establishes an exact tenant boundary. SEC-014 needs addressing
-before any future release tag.
+SEC-003 work establishes an exact tenant boundary. SEC-014, the stated
+precondition for any future release tag, is closed; the release-ref gate must
+stay in the `build` job ahead of any build or signing step.
 
 Governance observations, DNS-parser ambiguity, in-memory abuse controls, and
 optional response-header hardening remain separate follow-up in the original
