@@ -94,6 +94,14 @@ All notable changes to GuideCheck's Human-Verifiable Assistant Guide profile and
 
 ### Fixed
 
+- Close SEC-003: the hosted verifier now runs every fetch in a supervised
+  child process under one 20-second outbound deadline shared by the request's
+  fetches, and stops the child when it passes. The transport caps each socket
+  phase by the remaining budget, maps HTTP parser errors to `read-failed`, and
+  `safe_fetch` accepts an optional keyword-only `deadline`. The hosted fetch
+  context no longer retries a fetcher on `TypeError`. The local CLI and scanner
+  keep the in-process transport. Profiles, schemas, fixtures and guide bytes
+  are unchanged.
 - Harden how the scanner reads, names and prints untrusted input. Directory
   mode no longer reads a surface through a symbolic link or outside the
   scanned tree, and lists the links it did not follow. A file is read only up

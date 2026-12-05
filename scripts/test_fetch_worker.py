@@ -1,4 +1,4 @@
-"""Offline tests for the unactivated SEC-003 worker candidate."""
+"""Offline tests for the SEC-003 supervised fetch worker used by the hosted verifier."""
 import inspect
 import io
 import json

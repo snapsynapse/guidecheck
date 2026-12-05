@@ -1,7 +1,7 @@
 # Security maintenance
 
 Scope: GuideCheck repository security remediation and its remaining work queue.
-Updated: 2026-11-12, America/Denver.
+Updated: 2026-12-04, America/Denver.
 
 ## Baseline and delivery state
 
@@ -192,22 +192,40 @@ Delivery on 2026-11-12, after Sam's go:
 The production check submitted only the site's own guide. No live malicious
 probe ran.
 
+## SEC-003 closure
+
+Status: closed on 2026-12-04. Every hosted fetch runs in a supervised child
+process under one 20-second outbound deadline shared by the request's fetches;
+the parent stops and reaps the child when the deadline passes, which bounds
+DNS resolution, TLS, headers and body reads. The local CLI and scanner keep the
+in-process transport, which caps each socket phase by its own remaining budget.
+Slices, evidence and platform constraints are in
+[checkpoint 2](sec003-checkpoint2.md); delivery was PRs 25, 26 and 28.
+
+Production check after PR 28 merged (`2a01bab`), live deployment
+`dpl_29UDEQAq48qd1EgE4EoZYhCYKtrC`:
+
+| Request | Result |
+|---|---|
+| Self-guide, 3 sequential and 3 concurrent | HTTP 200, Level 3, 0 blocking, guide SHA-256 `4b30202c...5df9e` unchanged; 1.09 to 2.10 s |
+| `https://127.0.0.1/...` | HTTP 400 `blocked-target` |
+| `https://no-such-host.invalid/...` | HTTP 400 `fetch-failed` with the worker's message, which only the supervised path returns |
+
+Only the site's own guide and two non-routable targets were submitted. No live
+malicious probe ran. Evidence: `out/security-sec003-close-2026-12-04/` (local).
+
+Observation, not a finding: on the function runtime an unresolvable host is
+reported as `fetch-failed`, not `dns-failed`, in both the earlier in-process
+path and the worker; locally both report `dns-failed`. The fetch fails closed.
+
 ## Remaining remediation queue
 
-SEC-003 checkpoint 2 has begun as a reviewed, unactivated worker
-candidate. The three checkpoint-1 proof findings passed re-review. The reviewed
-candidate passed Linux CI on Python 3.10/3.12; standalone-proof Linux validation,
-Vercel worker capability, active-path integration and the shared hosted budget
-remain open. The private extraction preserves public synchronous behavior.
-See [checkpoint-2 scope and validation](sec003-checkpoint2.md). This does not
-change the deployed SEC-003 disposition below.
-
-These are the twelve findings remaining after delivered SEC-002 containment. They
-retain their 2026-10-26 severity and evidence scope; no new full audit is claimed.
+These are the eleven findings remaining after delivered SEC-002 containment and
+SEC-003 closure. They retain their 2026-10-26 severity and evidence scope; no new
+full audit is claimed.
 
 | Order | Finding | Severity | Next bounded work |
 |---|---|---|---|
-| 1 | SEC-003: total deadline during I/O | Medium | Linux and Vercel runtime feasibility passed on 2026-11-25; per-phase socket budget and a shared 20-second hosted outbound budget followed (`sec003-checkpoint2.md`). Slice 4 routes every hosted fetch through the supervised worker; closure waits on production verification. Separate from SEC-002. |
 | 2 | SEC-007: nonlinear scanner CPU cost | Medium | Replace styled-element/comment regexes and repeated neighbor scans with bounded tokenization and linear passes. Scanner scope, not attributed to the hosted verifier. |
 | 3 | SEC-008: clean result for truncated local prefix | Medium | Limit-plus-one local reads and an incomplete, nonzero result. |
 | 3 | SEC-009: skipped NUL input returns success | Medium | Define skipped/incomplete counters and exit semantics with compatibility review. |
@@ -220,9 +238,9 @@ retain their 2026-10-26 severity and evidence scope; no new full audit is claime
 | 6 | SEC-012: malformed API input | Low | Normalize expected encoding/URL parse failures to sanitized 400 responses. |
 | 6 | SEC-014: release tag/version mismatch | Low | Require exact tag/software-version equality before build/signing. No existing mislabeled release is asserted. |
 
-SEC-003 remains open: removing redirect-body draining does not bound DNS, TLS,
-headers, or final-body I/O by an absolute deadline. SEC-004's approximate domain
-helper is also unchanged; this patch establishes no exact tenant boundary.
+SEC-004's approximate domain helper is unchanged; neither the SEC-002 nor the
+SEC-003 work establishes an exact tenant boundary. SEC-014 needs addressing
+before any future release tag.
 
 Governance observations, DNS-parser ambiguity, in-memory abuse controls, and
 optional response-header hardening remain separate follow-up in the original
@@ -238,8 +256,10 @@ and unchanged; owning-entity wording still needs Sam's decision.
 
 SEC-002 delivery and later SEC-003 proof/candidate work are separate tranches.
 Sam authorized the reviewed candidate and private extraction, status reconciliation,
-commits/pushes, exact-commit CI checks and inactive deployment verification. Worker
-activation, a worker-capability preview, tagging/releases, DNS/registry mutations
-and provider-setting changes remain outside this tranche. Prior fixture publication
+commits/pushes, exact-commit CI checks and inactive deployment verification. Between
+2026-11-25 and 2026-12-04 Sam separately authorized the Linux proof runner, a
+throwaway Vercel capability project (since deleted), each SEC-003 slice, its
+pushes and PRs, and worker activation. Tagging/releases, DNS/registry mutations
+and provider-setting changes remain outside these tranches. Prior fixture publication
 authority was consumed by that completed work. Preserve frozen evaluators, normative profiles, schemas,
 snapshots, guide/manifest/anchor bytes, and the published npm fixture version.
