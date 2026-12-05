@@ -62,6 +62,7 @@ test-posix-cli-contract:
 test-scanner:
 	python3 scripts/test_scanner.py
 	python3 scripts/test_scanner_hardening.py
+	python3 scripts/test_scanner_complexity.py
 
 .PHONY: test-release-gate
 test-release-gate:
