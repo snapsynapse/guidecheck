@@ -99,6 +99,17 @@ All notable changes to GuideCheck's Human-Verifiable Assistant Guide profile and
 
 ### Fixed
 
+- Close SEC-005, SEC-006 and SEC-013 for profile 2.0.0 by bringing the 2.0.0
+  evaluator in line with its own normative text. An action that declares
+  `code-executing` behind a command head no classification table recognizes
+  (a wrapper) reports `action.exec-target-unresolved`. A `normal` action's
+  redirection target must resolve inside its declared `cwd`, reported as the
+  new `command.redirection-target`. A manifest with an empty `guide-path`, a
+  `guide-version` that is not a semantic version, or an `immutable-release-url`
+  that is not an https URL reports the new `manifest.field-invalid` and is
+  invalid. Guides declaring 2.0.0 that relied on these gaps now score lower,
+  in the local CLI and, once deployed, the hosted verifier. Legacy and 1.0.0
+  evaluation, frozen reports, fixtures and the 3.0.0 draft are unchanged.
 - Record SEC-011 and SEC-012 as closed: earlier hardening already escapes
   scanner text output and returns structured 400 responses for malformed
   hosted requests; tests and a production check confirm both.

@@ -303,17 +303,50 @@ these cases. Production at `db0ac54` returned both 400s on 2026-12-04.
 Evidence: `out/security-sec011-012-2026-12-04/` (local). The local CLI's
 handling of evaluator faults is a later finding and is not part of SEC-012.
 
+## SEC-005, SEC-006 and SEC-013 mitigation
+
+Status: closed for profile 2.0.0 on 2026-12-04, at Sam's direction to mitigate
+every remaining finding except SEC-004. In each case the released 2.0.0
+evaluator fell short of the 2.0.0 normative text, so the fix brings
+`scripts/guidecheck_corrected.py` in line with that text rather than
+changing the profile:
+
+- SEC-005: verifier-conformance 2.0.0 makes unknown wrappers unresolved. An
+  action that declares `code-executing`, whose command heads no
+  classification table recognizes and none is an interpreter, now reports
+  `action.exec-target-unresolved`. Recognized help and version forms are
+  unchanged, and the public classification is unchanged.
+- SEC-006: guide profile 2.0.0 allows redirection only in a `normal` action
+  and only to a path inside the declared `cwd`. Targets are checked as text;
+  a target outside `cwd`, one that cannot be resolved from the command text,
+  a here document or process substitution, or a redirection without `cwd`
+  reports `command.redirection-target`. Link containment stays a runtime
+  concern.
+- SEC-013: manifest schema 2.0.0 requires a non-empty `guide-path` and a
+  semantic `guide-version`. Those and an https `immutable-release-url` are now
+  checked; an invalid value reports `manifest.field-invalid` and the manifest
+  is invalid. Release URL reachability is not fetched; that would spend the
+  hosted fetch budget and is left to a future profile.
+
+`scripts/test_corrected_audit_regressions.py` rebuilds each audit case from
+the 2.0.0 fixtures; every case fails against the previous evaluator and
+passes now, and the existing fixtures, replays and compatibility suites are
+unchanged. The two new finding ids are registered in `finding-ids.md`.
+
+Limits: legacy (0.7.1) and 1.0.0 evaluation is frozen and keeps the old
+behavior; a guide that needs these checks declares 2.0.0. The draft profile
+3.0.0 removes the SEC-005 and SEC-006 classes by construction. A guide that
+declares 2.0.0 and relied on these gaps now scores lower, locally and on the
+hosted verifier once deployed.
+
 ## Remaining remediation queue
 
-These are the four findings remaining after delivered SEC-002 containment and
-the SEC-003, SEC-007 to SEC-012 and SEC-014 closures. They retain their 2026-10-26 severity and
+This is the one finding remaining after delivered SEC-002 containment and
+the SEC-003, SEC-005 to SEC-014 closures. It retains its 2026-10-26 severity and
 evidence scope; no new full audit is claimed.
 
 | Order | Finding | Severity | Next bounded work |
 |---|---|---|---|
-| 4 | SEC-005: unknown execution wrappers | Medium | Select a modern-policy correction while preserving frozen reports and known-query positive controls. 2026-11-22: the draft profile 3.0.0 (`profiles/3.0.0/`, evaluator and fixtures in review, unreleased) removes this class by construction. Released profiles are unchanged and this row stays open until 3.0.0 is released. |
-| 4 | SEC-006: redirection target escapes cwd | Medium | Reject outside/unresolved targets in an explicitly selected static policy; runtime symlinks remain separate. 2026-11-22: the draft profile 3.0.0 (`profiles/3.0.0/`, evaluator and fixtures in review, unreleased) removes this class by construction. Released profiles are unchanged and this row stays open until 3.0.0 is released. |
-| 4 | SEC-013: empty manifest release fields | Low | Resolve modern value validation and release-reference reachability separately from frozen behavior and fetch-budget design. |
 | 5 | SEC-004: cross-tenant redirect boundary | Medium | Decide exact-host redirects versus a maintained PSL including private suffixes. No private-network SSRF bypass was demonstrated. |
 
 SEC-004's approximate domain helper is unchanged; neither the SEC-002 nor the

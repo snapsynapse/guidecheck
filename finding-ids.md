@@ -108,6 +108,7 @@ files.
 | `command.pipe-or-redirection` | error | A non-normal action uses a pipe or redirection. |
 | `command.glob-destructive` | error | A destructive or privileged command uses a glob. |
 | `command.fetch-execute` | error | A command pipes a network fetch into a shell or interpreter (remote code execution). |
+| `command.redirection-target` | error | Profile 2.0.0: a `normal` action redirects to a path outside its declared `cwd`, or the target cannot be resolved from the command text, or the action has no `cwd`. |
 | `filesystem.cwd.missing` | error | A filesystem action lacks `cwd`. |
 | `env.missing` | error | A command references environment variables without `env`. |
 | `env.unlisted-variable` | error | A command references variables not listed in `env`. |
@@ -173,6 +174,7 @@ Existing findings:
 | `manifest.hash-mismatch` | error | Manifest `guide-sha256` does not match guide bytes. |
 | `manifest.bytes-mismatch` | error | Manifest `guide-bytes` does not match guide bytes. |
 | `manifest.bytes-invalid` | error | Manifest `guide-bytes` is not an integer. |
+| `manifest.field-invalid` | error | Profile 2.0.0: manifest `guide-path` is empty, `guide-version` is not a semantic version, or `immutable-release-url` is not an https URL with a host and no userinfo. |
 | `anchor.independent.missing` | error | Level 4 provenance lacks an independent anchor. |
 | `anchor.independent.mismatch` | error | An independent anchor hash does not match the manifest hash. |
 | `anchor.independent.unreachable` | warning | A declared independent anchor could not be fetched or did not return usable evidence. |

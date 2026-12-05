@@ -1,8 +1,11 @@
 """Opt-in 2.0.0 content policy with strict 1.0.0 anchor qualification."""
+from dataclasses import replace
 from datetime import datetime, timezone
 import hashlib
+import posixpath
 import re
 import shlex
+from urllib.parse import urlsplit
 
 import guidecheck_legacy as legacy
 from guidecheck_constants import GUIDECHECK_VERSION
@@ -221,6 +224,26 @@ def _local_arg(value: str) -> bool:
     return value in {".", ".."} or value.startswith(("./", "../", "/", "file:"))
 
 
+# Internal segment kind for a command head that no classification table
+# recognizes and that is not an interpreter. It counts as "none" in the public
+# classification, but an action that declares code-executing cannot have its
+# effective target established from it (SEC-005).
+_UNRECOGNIZED = "unrecognized"
+
+
+def _fallback_kind(tokens) -> str:
+    kind = legacy._classify_exec_tokens(tokens)
+    if kind != "none":
+        return kind
+    stripped = list(tokens)
+    while stripped and (stripped[0] in legacy._COMMAND_PREFIXES or re.fullmatch(r"[A-Za-z_]\w*=.*", stripped[0])):
+        stripped = stripped[1:]
+    if not stripped:
+        return "none"
+    head = re.sub(r"[0-9][0-9.]*$", "", stripped[0].rsplit("/", 1)[-1].lower())
+    return "none" if head in legacy._INTERPRETERS else _UNRECOGNIZED
+
+
 def _classify_tokens(tokens) -> str:
     tokens = _strip_prefixes(tokens)
     if tokens is None:
@@ -271,7 +294,7 @@ def _classify_tokens(tokens) -> str:
             return "bound-script"
         if remaining and remaining[0] == "run":
             return "bound-script" if len(remaining) > 1 else "none"
-        return legacy._classify_exec_tokens(tokens)
+        return _fallback_kind(tokens)
     if head == "make":
         index = 0
         query = False
@@ -414,7 +437,7 @@ def _classify_tokens(tokens) -> str:
         if args in (["--help"], ["-h"], ["help"]):
             return "none"
         if not args or args[0] != "build":
-            return "ambiguous" if args and args[0] == "buildx" else legacy._classify_exec_tokens(tokens)
+            return "ambiguous" if args and args[0] == "buildx" else _fallback_kind(tokens)
         build_args = args[1:]
         index = 0
         file_value = None
@@ -445,19 +468,43 @@ def _classify_tokens(tokens) -> str:
         local_file = file_value is None or bool(file_value and file_value != "-" and not re.match(r"^(?:[a-z]+:|//)", file_value, re.IGNORECASE))
         local_context = bool(context and _local_arg(context))
         return "bound-script" if local_file and local_context else "ambiguous"
-    return legacy._classify_exec_tokens(tokens)
+    return _fallback_kind(tokens)
+
+
+def _segment_kinds(command: str) -> list[str] | None:
+    segments = _tokens(command)
+    if segments is None:
+        return None
+    return [_classify_tokens(segment) for segment in segments]
 
 
 def classify_exec_target(command: str) -> str:
-    segments = _tokens(command)
-    if segments is None:
+    kinds = _segment_kinds(command)
+    if kinds is None:
         return "ambiguous"
-    kinds = [_classify_tokens(segment) for segment in segments]
     return next((kind for kind in ("ambiguous", "bound-script", "exempt-installer", "inline") if kind in kinds), "none")
 
 
+def effective_exec_target(action: dict[str, str]) -> str:
+    """Classification used for findings, given the action's declared classes.
+
+    Verifier-conformance 2.0.0 makes unknown wrappers unresolved. When an
+    action declares code-executing and no classification table recognizes any
+    of its command heads (for example a wrapper such as timeout, uv, busybox,
+    xargs or source in front of the real program), the effective target
+    cannot be established, so the action is unresolved rather than none.
+    Recognized help and version forms and interpreter-only queries stay none.
+    """
+    command = action.get("command", "")
+    kind = classify_exec_target(command)
+    if kind != "none" or "code-executing" not in legacy.action_classes(action):
+        return kind
+    kinds = _segment_kinds(command) or []
+    return "ambiguous" if _UNRECOGNIZED in kinds else kind
+
+
 def check_bounded_execution(action: dict[str, str], findings: list[legacy.Finding]) -> None:
-    kind = classify_exec_target(action.get("command", ""))
+    kind = effective_exec_target(action)
     pin = action.get("exec-sha256", "")
     opaque = "exec-opaque" in action
     evidence = action.get("id", "")
@@ -472,6 +519,84 @@ def check_bounded_execution(action: dict[str, str], findings: list[legacy.Findin
         legacy.add_finding(findings, "action-block.malformed", "error", "exec-opaque is only permitted for established exempt dependency commands", evidence=evidence)
     if valid_pin:
         legacy.add_finding(findings, "exec-sha256.unverified", "info", "artifact bytes were not read; exec-sha256 is declared, not verified", evidence=evidence)
+
+
+_REDIRECT_PUNCTUATION = "<>|&;()"
+_UNRESOLVED_TARGET_CHARS = set("$~*?[]{}()`")
+
+
+def _redirection_targets(command: str) -> list[str | None] | None:
+    """Redirection targets in command order; None marks an unresolved one.
+
+    Returns None when the command cannot be tokenized. File descriptor
+    duplication (>&2, 2>&1, <&-) has no file target and is skipped. Here
+    documents, here strings and process substitution are unresolved.
+    """
+    try:
+        lexer = shlex.shlex(command, posix=True, punctuation_chars=_REDIRECT_PUNCTUATION)
+        lexer.whitespace_split = True
+        lexer.commenters = ""
+        tokens = list(lexer)
+    except ValueError:
+        return None
+    targets: list[str | None] = []
+    index = 0
+    while index < len(tokens):
+        token = tokens[index]
+        index += 1
+        if not token or any(char not in _REDIRECT_PUNCTUATION for char in token):
+            continue
+        if "<" not in token and ">" not in token:
+            continue
+        if "<<" in token or "(" in token or ")" in token:
+            targets.append(None)
+            continue
+        target = tokens[index] if index < len(tokens) else None
+        if target is not None and target and all(char in _REDIRECT_PUNCTUATION for char in target):
+            target = None
+        index += 1
+        if token.endswith("&") and target is not None and (target == "-" or target.isdigit()):
+            continue
+        targets.append(target)
+    return targets
+
+
+def _target_inside_cwd(target: str, cwd: str) -> bool:
+    if not target or not cwd or any(char in _UNRESOLVED_TARGET_CHARS for char in target):
+        return False
+    if target.startswith("/"):
+        if not cwd.startswith("/"):
+            return False
+        base = posixpath.normpath(cwd)
+        resolved = posixpath.normpath(target)
+        return resolved == base or resolved.startswith(base.rstrip("/") + "/")
+    resolved = posixpath.normpath(target)
+    return resolved not in {".", ".."} and not resolved.startswith("../")
+
+
+def check_redirection_targets(action: dict[str, str], classes: set[str], findings: list[legacy.Finding]) -> None:
+    """A normal action may redirect only to a path inside its declared cwd.
+
+    Guide-profile 2.0.0, command field restrictions. Targets are checked as
+    text against the declared cwd; a target that cannot be resolved from
+    the command text (variables, home, globs, substitution) or an action
+    without cwd is reported. Filesystem links remain a runtime concern
+    (SEC-006).
+    """
+    command = action.get("command", "")
+    if classes != {"normal"} or ("<" not in command and ">" not in command):
+        return
+    targets = _redirection_targets(command)
+    cwd = action.get("cwd", "").strip()
+    if targets is not None and all(target is not None and _target_inside_cwd(target, cwd) for target in targets):
+        return
+    legacy.add_finding(
+        findings,
+        "command.redirection-target",
+        "error",
+        "redirection target is outside the declared cwd or cannot be resolved from the command text",
+        evidence=action.get("id", ""),
+    )
 
 
 def check_actions(actions: list[dict[str, str]], findings: list[legacy.Finding]) -> None:
@@ -503,8 +628,49 @@ def check_actions(actions: list[dict[str, str]], findings: list[legacy.Finding])
             legacy.add_finding(findings, "runner.shell.missing-rationale", "warning", "shell runner lacks notes rationale", evidence=action.get("id", ""))
         check_bounded_execution(action, findings)
         legacy.check_command(action, classes, findings)
+        check_redirection_targets(action, classes, findings)
     if required_approvals > legacy.DEFAULT_APPROVAL_WARNING_THRESHOLD:
         legacy.add_finding(findings, "approval.required.too-many", "warning", "guide contains many required approvals")
+
+
+_SEMVER = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.+-]+)?")
+
+
+def _release_url_valid(value: str) -> bool:
+    if not value or any(char.isspace() for char in value) or "\\" in value:
+        return False
+    try:
+        parts = urlsplit(value)
+        parts.port  # raises ValueError for a malformed port
+    except ValueError:
+        return False
+    return parts.scheme == "https" and bool(parts.hostname) and "@" not in parts.netloc
+
+
+def check_manifest(data, manifest_text, findings):
+    """Manifest check with 2.0.0 value rules for release-identifying fields.
+
+    The shared check tests key presence, hash and byte count. Profile 2.0.0
+    also requires a non-empty guide-path, a semantic guide-version and an
+    https immutable-release-url (manifest schema 2.0.0). A present but
+    invalid value makes the manifest invalid (SEC-013). Release URL
+    reachability is not fetched.
+    """
+    manifest = legacy.check_manifest(data, manifest_text, findings)
+    if manifest is None:
+        return None
+    fields = legacy.parse_manifest(manifest_text)
+    invalid = []
+    if "guide-path" in fields and not fields["guide-path"]:
+        invalid.append("guide-path")
+    if "guide-version" in fields and not _SEMVER.fullmatch(fields["guide-version"]):
+        invalid.append("guide-version")
+    if "immutable-release-url" in fields and not _release_url_valid(fields["immutable-release-url"]):
+        invalid.append("immutable-release-url")
+    if not invalid:
+        return manifest
+    legacy.add_finding(findings, "manifest.field-invalid", "error", "manifest release-identifying field is empty or malformed", evidence=",".join(invalid))
+    return replace(manifest, valid=False)
 
 
 def _evaluate_content(data, manifest_text, now):
@@ -523,7 +689,7 @@ def _evaluate_content(data, manifest_text, now):
         legacy.check_sections(text, findings)
         check_actions(actions, findings)
     check_prohibited(text, findings)
-    manifest = legacy.check_manifest(data, manifest_text, findings)
+    manifest = check_manifest(data, manifest_text, findings)
     error_ids = {finding.id for finding in findings if finding.severity == "error"}
     achieved = 1 if has_l1_instruction and has_repo and has_canonical and has_scope else 0
     byte_blockers = {finding_id for finding_id in error_ids if finding_id.startswith(("byte-profile.", "construct."))}
