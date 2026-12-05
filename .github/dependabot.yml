@@ -16,3 +16,9 @@ updates:
     open-pull-requests-limit: 3
     commit-message:
       prefix: "chore(ci)"
+    # CodeQL refuses to run when its init, analyze and upload-sarif steps are
+    # on different versions, so bump every github/codeql-action pin together.
+    groups:
+      codeql-action:
+        patterns:
+          - "github/codeql-action*"
