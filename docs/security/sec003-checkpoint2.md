@@ -171,7 +171,20 @@ an agent's approval for project deletion.
    - Evidence: `out/security-sec003-slice5-2026-12-04/`.
    Preserve SEC-002 unread redirect cleanup, SSRF, TLS validation, frozen
    reports and guide/manifest/anchor bytes in later slices.
+5. Slice 4, 2026-12-05: worker activation for the hosted path.
+   - `api/verify.py` fetches through `supervised_fetch`, passing the shared
+     20-second deadline. The parent stops and reaps a child when the deadline
+     passes, so DNS resolution and a slowly sending peer are now bounded for
+     hosted requests. The local CLI and scanner keep the in-process transport.
+   - The child still calls the private in-process transport, never public
+     `safe_fetch`, so supervision cannot recurse.
+   - `WORKER_CAPACITY` is 4. Concurrent requests share one handler process on
+     Vercel, so the cap is shared; four children cost about 120 MB.
+   - Tests run a real child against an IP-literal loopback target, refused
+     inside the child as `blocked-target` without network traffic, and check
+     that a spent budget spawns nothing.
+   - Evidence: `out/security-sec003-slice4-2026-12-05/`.
 
-No hard end-to-end handler deadline or Level 5 runtime claim is made. SEC-003 and
-the platform gate remain open. The audit stays untracked and the sponsors handoff
-is unchanged. Activation and deployment validation remain separate from this slice.
+SEC-003 closes when slice 4 is deployed and verified in production; record
+that in `maintenance.md`. No Level 5 runtime claim is made. The audit stays
+untracked and the sponsors handoff is unchanged.

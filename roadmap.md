@@ -46,10 +46,10 @@ foundations are not implementation tasks to repeat.
   audit stays local and untracked.
 - Sponsors setup remains in the separate 2026-10-23 handoff. SPONSORS.md and
   .github/FUNDING.yml are pending an owning-entity wording decision.
-- SEC-003 checkpoint 2 has a packaged inactive worker candidate, private transport
-  extraction and regressions. Public `safe_fetch` stays synchronous. Linux CI
-  passed for the earlier candidate; standalone-proof Linux and Vercel worker
-  validation, active-path wiring and shared hosted-budget integration remain pending. See
+- SEC-003: Linux and Vercel worker validation, the per-phase socket budget and
+  the shared 20-second hosted budget are done. Slice 4 routes every hosted fetch
+  through the supervised worker; production verification and closure remain.
+  The local CLI and scanner keep the synchronous transport. See
   [checkpoint-2 status](docs/security/sec003-checkpoint2.md).
 - DNS parser policy remains a bounded compatibility decision behind the
   security-maintenance queue. The
