@@ -64,7 +64,8 @@ notes), rather than a general PAICE-wide default.
 
 ## Current status
 
-The current release is 2.0.0; 1.0.0 remains supported as a prior profile (see
+The current release is 2.1.0, which evaluates the latest released profile,
+2.0.0; 1.0.0 remains supported as a prior profile (see
 `CHANGELOG.md`). Scanner foundation:
 `guidecheck scan`, an instruction-surface scanner for pre-existing
 AGENTS.md/CLAUDE.md/README/SKILL/llms.txt-style files (2026-07-07).

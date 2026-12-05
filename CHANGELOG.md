@@ -4,6 +4,15 @@ All notable changes to GuideCheck's Human-Verifiable Assistant Guide profile and
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-04
+
+Software release. The latest released profile remains 2.0.0; legacy and 1.0.0
+evaluation, the 0.7.1 self-guide and frozen reports are unchanged. Reports
+from the 2.0.0 evaluator now carry software version 2.1.0 in
+`verifier.version`. Profile 3.0.0 text, schemas and evaluator ship in the tree
+as an unreleased draft. Behavior changes for callers are listed in
+`RELEASE_NOTES-2.1.0.md`.
+
 ### Added
 
 - Add draft profile text for an opt-in profile 3.0.0 in `profiles/3.0.0/`
@@ -639,7 +648,8 @@ Initial draft for review.
 - designated standard primary verifier at `https://guidecheck.org/verify`
 - canonical site at `https://guidecheck.org/`
 
-[Unreleased]: https://github.com/snapsynapse/guidecheck/compare/v2.0.0...HEAD
+[Unreleased]: https://github.com/snapsynapse/guidecheck/compare/v2.1.0...HEAD
+[2.1.0]: https://github.com/snapsynapse/guidecheck/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/snapsynapse/guidecheck/compare/v1.0.0...v2.0.0
 [1.0.0]: https://github.com/snapsynapse/guidecheck/compare/v0.7.1...v1.0.0
 [0.7.1]: https://github.com/snapsynapse/guidecheck/compare/v0.7.0...v0.7.1

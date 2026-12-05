@@ -2,9 +2,11 @@
 
 ## Version-aware adoption
 
-Existing supported legacy guides keep their current evaluation under the 2.0.0
+Existing supported legacy guides keep their current evaluation under the 2.1.0
 dispatcher. No guide, manifest, DNS, or repository-anchor rotation is required
-for that compatibility. The current release is [2.0.0](https://github.com/snapsynapse/guidecheck/blob/v2.0.0/profiles/2.0.0/spec.md);
+for that compatibility. The current release is [2.1.0](RELEASE_NOTES-2.1.0.md),
+which evaluates the latest released profile,
+[2.0.0](https://github.com/snapsynapse/guidecheck/blob/v2.0.0/profiles/2.0.0/spec.md);
 [1.0.0](https://github.com/snapsynapse/guidecheck/blob/v1.0.0/profiles/1.0.0/spec.md) and legacy profiles remain supported.
 
 Deliberately adopting 1.0.0 requires matching guide/manifest profile declarations
@@ -28,7 +30,12 @@ profile selector; see [the CLI contract](docs/cli-contract.md).
 The guidance below describes the published legacy profile. See the
 [compatibility contract](docs/anchor-policy-compatibility.md),
 [corrected-content policy](docs/corrected-content-policy-2026-09-07.md), and
-[release notes](RELEASE_NOTES-2.0.0.md) for selection and status.
+[release notes](RELEASE_NOTES-2.0.0.md) for selection and status. Release 2.1.0
+holds 2.0.0 evaluation to the profile text: a 2.0.0 guide that declares
+`code-executing` behind an unrecognized wrapper, redirects a `normal` action
+outside its `cwd`, or ships a manifest with an empty `guide-path`, a
+non-semantic `guide-version` or a non-https `immutable-release-url` now scores
+lower; see [the 2.1.0 release notes](RELEASE_NOTES-2.1.0.md).
 
 Current verifier status, 2026-11-22: no GuideCheck verifier awards Level 4. The
 local CLI caps at Level 3 and the hosted verifier reports declared anchors as

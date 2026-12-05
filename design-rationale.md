@@ -169,7 +169,7 @@ Canonical phrasing across guides means humans see a consistent approval prompt r
 
 HTTP serving over plain TCP is non-conformant at Levels 2 and above. The reason is that the guide is fetched and ingested as an authoritative instruction surface. A network attacker who can rewrite plaintext HTTP can substitute the guide entirely. TLS is the minimum bar for an artifact that drives high-consequence assistant actions.
 
-Cross-origin redirects also fail the profile. A redirect to a different registered domain is operationally indistinguishable from a host compromise, and we do not want verifiers to treat the two cases differently.
+Cross-origin redirects also fail the profile. A redirect to a different registered domain is operationally indistinguishable from a host compromise, and we do not want verifiers to treat the two cases differently. Computing a registered domain correctly needs a public suffix list that includes private suffixes such as shared hosting platforms; without one, tenants of the same platform look like one site. The reference fetch implementation therefore uses a stricter rule since release 2.1.0: it follows a redirect only to the same host, or between a host and its `www.` form, and refuses any other redirect as `cross-host-redirect`. Draft profile 3.0.0 states this rule.
 
 ## Time-of-check time-of-use pinning
 

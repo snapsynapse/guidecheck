@@ -36,6 +36,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # Public release identity, legacy contracts, and the self-guide are separate.
 # A dispatcher or public release bump must never rotate anchored self-guide bytes.
 RELEASE_VERSION = GUIDECHECK_VERSION
+PROFILE_VERSION = LATEST_RELEASED_PROFILE_VERSION
 LEGACY_VERSION = LEGACY_ENGINE_VERSION
 MAJOR, MINOR, _PATCH = (int(part) for part in LEGACY_VERSION.split("."))
 SERIES = f"{MAJOR}.{MINOR}.x"
@@ -54,9 +55,9 @@ CHECKS: list[tuple[str, str, str]] = [
     ("INTENT.md", r"current release version is (\d+\.\d+\.\d+)", RELEASE_VERSION),
     ("PROJECT_CONTEXT.md", r"current release is (\d+\.\d+\.\d+)", RELEASE_VERSION),
     ("CLAUDE.md", r"current release is (\d+\.\d+\.\d+)", RELEASE_VERSION),
-    ("operator-guide.md", r"current release profile is (\d+\.\d+\.\d+)", RELEASE_VERSION),
+    ("operator-guide.md", r"current release profile is (\d+\.\d+\.\d+)", PROFILE_VERSION),
     ("docs/llms.txt", r"Current release: (\d+\.\d+\.\d+)", RELEASE_VERSION),
-    ("schemas/README.md", r"current release profile (\d+\.\d+\.\d+)", RELEASE_VERSION),
+    ("schemas/README.md", r"current release profile (\d+\.\d+\.\d+)", PROFILE_VERSION),
     ("assistant-guide.txt", r"^profile-version: (\S+)$", SELF_GUIDE_PROFILE_VERSION),
     ("assistant-guide.txt", r"^guide-version: (\S+)$", SELF_GUIDE_VERSION),
     ("assistant-guide.txt", r"^applies-to: guidecheck (\d+\.\d+\.x)$", SERIES),
@@ -92,8 +93,8 @@ CHECKS: list[tuple[str, str, str]] = [
     ),
     ("examples/manifest.txt", r"^profile-version: (\S+)$", LEGACY_VERSION),
     ("docs/index.html", r"v(\d+\.\d+\.\d+)", RELEASE_VERSION),
-    ("docs/index.html", r"[Pp]rofile release (\d+\.\d+\.\d+)", RELEASE_VERSION),
-    ("docs/verify/index.html", r"profile (\d+\.\d+\.\d+)", RELEASE_VERSION),
+    ("docs/index.html", r"[Pp]rofile release (\d+\.\d+\.\d+)", PROFILE_VERSION),
+    ("docs/verify/index.html", r"profile (\d+\.\d+\.\d+)", PROFILE_VERSION),
     ("docs/verify/index.html", r"v(\d+\.\d+\.\d+)", RELEASE_VERSION),
     (
         "docs/verifier-examples.html",
@@ -105,8 +106,10 @@ CHECKS: list[tuple[str, str, str]] = [
     ("profiles/1.0.0/verifier-conformance.md", r"_profile_version\": \"(\d+\.\d+\.\d+)\"", STRICT_ENGINE_VERSION),
     ("profiles/2.0.0/spec.md", r"^Status: released profile (\d+\.\d+\.\d+)\.", CORRECTED_ENGINE_VERSION),
     ("profiles/2.0.0/verifier-conformance.md", r"^Status: released profile (\d+\.\d+\.\d+)\.", CORRECTED_ENGINE_VERSION),
-    ("RELEASE_NOTES-2.0.0.md", r"^Release version: (\d+\.\d+\.\d+)$", RELEASE_VERSION),
-    ("docs/release-2.0.0.md", r"^Release version: (\d+\.\d+\.\d+)$", RELEASE_VERSION),
+    ("RELEASE_NOTES-2.0.0.md", r"^Release version: (\d+\.\d+\.\d+)$", "2.0.0"),
+    ("docs/release-2.0.0.md", r"^Release version: (\d+\.\d+\.\d+)$", "2.0.0"),
+    (f"RELEASE_NOTES-{RELEASE_VERSION}.md", r"^Release version: (\d+\.\d+\.\d+)$", RELEASE_VERSION),
+    ("CITATION.cff", r"^version: \"(\d+\.\d+\.\d+)\"$", RELEASE_VERSION),
 ]
 
 BYTE_IDENTICAL: list[tuple[str, str]] = [
@@ -148,7 +151,7 @@ def check_dated_release_record() -> list[str]:
 
     # The substantive release date must equal the CHANGELOG release date.
     if re.findall(
-        r'Release 2\.0\.0 published:\s*<time datetime="([^"]+)">([^<]+)</time>', page
+        rf'Release {re.escape(RELEASE_VERSION)} published:\s*<time datetime="([^"]+)">([^<]+)</time>', page
     ) != [(iso, iso)]:
         failures.append(
             f"docs/index.html: substantive release date must match release "
@@ -244,8 +247,8 @@ def main() -> int:
     )
     if SELF_GUIDE_VERSION != "0.7.1" or SELF_GUIDE_PROFILE_VERSION != "0.7.1" or LEGACY_ENGINE_VERSION != "0.7.1" or STRICT_ENGINE_VERSION != "1.0.0" or CORRECTED_ENGINE_VERSION != "2.0.0":
         failures.append("engine/self-guide profile identities disagree with the versioned contracts")
-    if not re.fullmatch(r"2\.0\.0", GUIDECHECK_VERSION):
-        failures.append("dispatcher must use release version 2.0.0")
+    if not re.fullmatch(r"2\.1\.0", GUIDECHECK_VERSION):
+        failures.append("dispatcher must use release version 2.1.0")
     if LATEST_RELEASED_PROFILE_VERSION != CORRECTED_ENGINE_VERSION:
         failures.append("latest released profile must be the corrected 2.0.0 profile")
     if failures:

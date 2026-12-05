@@ -14,6 +14,8 @@ import subprocess
 import sys
 import unittest
 
+from guidecheck_constants import GUIDECHECK_VERSION
+
 ROOT = Path(__file__).resolve().parents[1]
 VERIFY = ROOT / "scripts" / "guidecheck_verify.py"
 STEPS = ROOT / "examples" / "first-guide"
@@ -49,7 +51,7 @@ class FirstGuideTests(unittest.TestCase):
     def test_step_3_reaches_level_3(self):
         code, report = verify("step-3.txt")
         self.assertEqual(code, 0)
-        self.assertEqual(report["verifier"]["version"], "2.0.0")
+        self.assertEqual(report["verifier"]["version"], GUIDECHECK_VERSION)
         self.assertEqual(report["guide"]["achieved_level"], 3)
         self.assertEqual(report["summary"]["blocking_findings"], 0)
         self.assertEqual(report["summary"]["warnings"], 0)

@@ -83,7 +83,8 @@ GuideCheck is a PAICE Foundation standard. It sits alongside the other open-spec
 
 ## Versioning and authority
 
-The current release version is 2.0.0, declared in `profiles/2.0.0/`. Profile
+The current release version is 2.1.0, a software release; the latest released
+profile is 2.0.0, declared in `profiles/2.0.0/`. Profile
 1.0.0 remains a supported prior profile and is tracked in
 `CHANGELOG.md`. Root normative documents preserve the legacy contract; the
 self-guide remains pinned to 0.7.1. `scripts/check_version_sync.py` asserts
@@ -97,7 +98,7 @@ edited.
 
 Decided by Sam on 2026-09-07: preserve frozen legacy reports and add an explicitly selected corrected evaluation path. The September 7 detector review reproduced negation false positives, affirmative-instruction false negatives, and unpinned script-dispatch gaps. These are maintenance of existing content-check obligations, not authority to silently alter a published evaluation contract.
 
-Existing supported profile behavior, findings, levels, report identity, and exit semantics remain frozen. The corrected path has explicit 2.0.0 selection and `corrected-content-1` policy identity, as defined in `docs/corrected-content-policy-2026-09-07.md`. This does not revise the strict 1.0.0 policy, which reuses legacy content checks. Delivery evidence is recorded separately from release metadata.
+Existing supported profile behavior, findings, levels, report identity, and exit semantics remain frozen. Decided by Sam on 2026-12-04: the 2.0.0 corrected evaluator is not frozen against its own profile text. Where the code allowed what released profile 2.0.0 forbids (SEC-005, SEC-006, SEC-013), release 2.1.0 brings the code in line with the text; legacy and 1.0.0 evaluation stay frozen. The corrected path has explicit 2.0.0 selection and `corrected-content-1` policy identity, as defined in `docs/corrected-content-policy-2026-09-07.md`. This does not revise the strict 1.0.0 policy, which reuses legacy content checks. Delivery evidence is recorded separately from release metadata.
 
 Sam also decided on 2026-09-07 that an unresolved execution target blocks Level 3 acceptance on the corrected path. The guide must establish the effective target and satisfy the applicable pinning contract. A declared hash alone cannot resolve an unidentified target. This requirement does not change any released legacy or 1.0.0 evaluation.
 

@@ -16,6 +16,8 @@ import subprocess
 import sys
 import unittest
 
+from guidecheck_constants import GUIDECHECK_VERSION
+
 ROOT = Path(__file__).resolve().parents[1]
 VERIFY = ROOT / "scripts" / "guidecheck_verify.py"
 FAILING = ROOT / "fixtures" / "profiles" / "2.0.0" / "corrected-bound-unpinned" / "guide.txt"
@@ -43,7 +45,9 @@ class ReadmeTrialTests(unittest.TestCase):
     def test_repaired_guide_passes_the_same_gate_under_the_same_profile(self):
         code, report = verify(REPAIRED)
         self.assertEqual(code, 0)
-        self.assertEqual(report["verifier"]["version"], "2.0.0")
+        # The README pins a commit whose verifier reports 2.0.0; the current
+        # tree reports its own software version for the same profile.
+        self.assertEqual(report["verifier"]["version"], GUIDECHECK_VERSION)
         self.assertEqual(report["profile_selection"]["evaluated_policy"], "2.0.0")
         self.assertEqual(report["guide"]["achieved_level"], 3)
         self.assertEqual(report["summary"]["blocking_findings"], 0)
