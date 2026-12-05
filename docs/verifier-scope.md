@@ -115,7 +115,9 @@ Temporary limitations:
 - the hosted verifier is a Level 1-3 preview; its SSRF and abuse controls are
   covered by unit tests in `scripts/test_fetch_safety.py`; replay tests cover
   redirects, response size limits, header capture, and content variation; each
-  hosted request is capped by a seven-fetch outbound budget
+  hosted request is capped by a seven-fetch outbound budget and one 20-second
+  outbound deadline shared by its fetches; DNS resolution and a slowly sending
+  peer are not bounded by that deadline
 - no Level 5 runtime conformance claim; Level 5 remains out of scope for the
   reference verifier
 

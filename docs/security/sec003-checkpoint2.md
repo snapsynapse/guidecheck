@@ -139,22 +139,39 @@ an agent's approval for project deletion.
    coverage for the 19 worker tests remains in place.
 2. Active public-fetch wiring remains a separate slice after platform validation.
    Preserve direct private transport binding in the child and prevent recursive
-   supervision when introducing any public deadline/supervisor interface.
-3. Local, uncommitted on 2026-11-25: each transport phase now starts with a
-   socket timeout capped by the time left, parser exceptions map to the
-   existing `read-failed` code, and 27 real loopback TLS tests cover status,
-   headers, body, chunks, trailers, redirects, certificate checks and stalls.
-   Per-phase caps do not bound DNS or a slowly sending peer; the supervised
-   worker remains the absolute bound. Evidence:
-   `out/security-sec003-slice3-2026-11-25/`. Still to do: add the shared
-   hosted outbound-I/O deadline, preserve cache keys and the seven-fetch cap,
-   and replace TypeError fallback retries with explicit test adapters.
-4. Add the hosted budget and error-contract tests (loopback transport tests
-   are covered under item 3). Preserve SEC-002 unread redirect cleanup, SSRF,
-   TLS validation, frozen reports and guide/manifest/anchor bytes.
+   supervision when introducing any public supervisor interface. The optional
+   caller `deadline` keyword moved forward into slice 5 by Sam's choice on
+   2026-12-04; supervision and worker activation stay in this slice.
+3. Slice 3, 2026-11-25: each transport phase starts with a socket timeout
+   capped by the time left, parser exceptions map to the existing
+   `read-failed` code, and real loopback TLS tests cover status, headers,
+   body, chunks, trailers, redirects, certificate checks and stalls. Per-phase
+   caps do not bound DNS or a slowly sending peer; the supervised worker
+   remains the absolute bound. Evidence: `out/security-sec003-slice3-2026-11-25/`.
+4. Slice 5, 2026-12-04: hosted shared budget.
+   - `safe_fetch` takes an optional keyword-only `deadline`, an absolute
+     `time.monotonic()` value. The transport stops at the earlier of it and
+     its own 12-second limit. A missing deadline leaves behavior unchanged;
+     a non-finite or non-numeric one is refused as `timeout` before
+     connecting. The call stays synchronous and the worker stays inactive.
+   - `HostedFetchContext` sets one deadline when it is created and passes it
+     to every fetch. Once it has passed, no new fetch starts and the context
+     raises the existing `fetch-budget-exhausted` error, which the manifest,
+     anchor, variation and DNS paths already report. The seven-fetch cap and
+     the cache keys (URL, profile, Accept) are unchanged; cached results are
+     still served after the deadline.
+   - `HOSTED_OUTBOUND_BUDGET` is 20 seconds. Handler work outside fetches
+     measured about 3 ms (p95 3.1 ms) locally, including a maximum-size
+     guide, and the platform stops the function at about 30.7 seconds. The
+     remaining 10 seconds cover platform overhead and DNS resolution, which
+     the in-process transport cannot bound.
+   - The `TypeError` fallback retries are gone, so a fault inside a fetcher
+     is no longer retried as a different request. Tests adapt narrow fakes
+     through an explicit `adapt_fetcher` helper.
+   - Evidence: `out/security-sec003-slice5-2026-12-04/`.
+   Preserve SEC-002 unread redirect cleanup, SSRF, TLS validation, frozen
+   reports and guide/manifest/anchor bytes in later slices.
 
-The proposed aggregate hosted budget of 30 seconds is too large for the
-30-second function limit measured on 2026-11-25; its replacement is undecided.
 No hard end-to-end handler deadline or Level 5 runtime claim is made. SEC-003 and
 the platform gate remain open. The audit stays untracked and the sponsors handoff
 is unchanged. Activation and deployment validation remain separate from this slice.

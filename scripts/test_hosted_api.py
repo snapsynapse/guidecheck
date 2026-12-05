@@ -8,6 +8,7 @@ stubbed fetch results. They do not open sockets or make outbound requests.
 
 from __future__ import annotations
 
+import inspect
 import io
 import json
 import hashlib
@@ -91,9 +92,31 @@ def fetched(
     )
 
 
+def adapt_fetcher(fake):
+    """Explicit adapter from a narrow test fake to the hosted fetcher contract.
+
+    HostedFetchContext calls its fetcher with `request_profile`,
+    `accept_override` and keyword `deadline`, and no longer retries on
+    TypeError. Fakes that declare fewer parameters receive only those.
+    """
+    params = inspect.signature(fake).parameters
+    takes_any = any(p.kind is inspect.Parameter.VAR_KEYWORD for p in params.values())
+
+    def fetcher(url, request_profile="default", accept_override=None, *, deadline=None):
+        offered = {"request_profile": request_profile, "accept_override": accept_override, "deadline": deadline}
+        return fake(url, **{k: v for k, v in offered.items() if takes_any or k in params})
+
+    return fetcher
+
+
 def run_post(payload: object, fake_fetch, ip: str = "203.0.113.10") -> FakeRequest:
+    return _post(payload, fake_fetch, ip)
+
+
+def _post(payload: object, fake_fetch, ip: str = "203.0.113.10") -> FakeRequest:
+    """run_post without the name the compatibility replays record."""
     original_fetch = hv.safe_fetch
-    hv.safe_fetch = fake_fetch
+    hv.safe_fetch = adapt_fetcher(fake_fetch)
     hv._rate_hits.clear()
     request = FakeRequest(payload, ip=ip)
     try:
@@ -821,7 +844,7 @@ def test_variation_profile_selection_contract() -> None:
     profile = gf.variation_request_profile(url, day)
     other_profile = gf.variation_request_profile(other_url, day)
     headers = gf._request_headers(profile)
-    context = hv.HostedFetchContext(lambda checked, request_profile="default": fetched(checked, 200, b"x"))
+    context = hv.HostedFetchContext(adapt_fetcher(lambda checked, request_profile="default": fetched(checked, 200, b"x")))
 
     first = context.fetch(url, request_profile=profile)
     second = context.fetch(url, request_profile=profile)
@@ -891,7 +914,7 @@ def test_fetch_budget_and_dedup() -> None:
 
 def test_fetch_budget_exhaustion_evidence() -> None:
     findings: list = []
-    context = hv.HostedFetchContext(lambda checked: fetched(checked, 200, b"x"), max_fetches=0)
+    context = hv.HostedFetchContext(adapt_fetcher(lambda checked: fetched(checked, 200, b"x")), max_fetches=0)
     result = hv._fetch_text_evidence("https://example.com/manifest.txt", "manifest", findings, context)
     check("fetch budget manifest none", result is None)
     check(
@@ -902,7 +925,7 @@ def test_fetch_budget_exhaustion_evidence() -> None:
     )
 
     findings = []
-    context = hv.HostedFetchContext(lambda checked: fetched(checked, 200, b"x"), max_fetches=0)
+    context = hv.HostedFetchContext(adapt_fetcher(lambda checked: fetched(checked, 200, b"x")), max_fetches=0)
     result = hv._fetch_text_evidence("https://example.com/anchor.txt", "package-registry anchor", findings, context)
     check("fetch budget anchor none", result is None)
     check(
@@ -913,7 +936,7 @@ def test_fetch_budget_exhaustion_evidence() -> None:
     )
 
     fetched_guide = fetched("https://example.com/.well-known/assistant-guide.txt", 200, b"Assistant Guide: X\n")
-    context = hv.HostedFetchContext(lambda checked, request_profile="default": fetched_guide, max_fetches=0)
+    context = hv.HostedFetchContext(adapt_fetcher(lambda checked, request_profile="default": fetched_guide), max_fetches=0)
     variation_findings = hv._content_variation_findings(
         "https://example.com/.well-known/assistant-guide.txt",
         fetched_guide,
@@ -926,6 +949,76 @@ def test_fetch_budget_exhaustion_evidence() -> None:
         and variation_findings[0].id == "fetch.content-variation.unchecked"
         and variation_findings[0].evidence == "fetch-budget-exhausted",
     )
+
+
+def test_shared_outbound_deadline() -> None:
+    """One absolute deadline across all fetches; no fetch starts after it."""
+    now = [100.0]
+    calls: list[dict] = []
+
+    def fetcher(url, request_profile="default", accept_override=None, *, deadline=None):
+        calls.append({"url": url, "profile": request_profile, "accept": accept_override, "deadline": deadline})
+        now[0] += 6.0
+        return fetched(url, 200, b"x")
+
+    context = hv.HostedFetchContext(fetcher, budget=hv.HOSTED_OUTBOUND_BUDGET, clock=lambda: now[0])
+    expected = 100.0 + hv.HOSTED_OUTBOUND_BUDGET
+    context.fetch("https://example.com/a")
+    context.fetch("https://example.com/a", request_profile="variation-cli")
+    context.fetch("https://example.com/b", accept_override="application/dns-json")
+    check("shared deadline passed to every fetch", [c["deadline"] for c in calls] == [expected] * 3)
+    check("profile and accept forwarded", [(c["profile"], c["accept"]) for c in calls]
+          == [("default", None), ("variation-cli", None), ("default", "application/dns-json")])
+    check("budget sized below the function limit", 0 < hv.HOSTED_OUTBOUND_BUDGET <= 20)
+
+    now[0] = expected
+    try:
+        context.fetch("https://example.com/c")
+        check("expired budget refuses a new fetch", False)
+    except FetchError as exc:
+        check("expired budget refuses a new fetch", exc.code == "fetch-budget-exhausted")
+    check("refused fetch not attempted or counted", len(calls) == 3 and context.outbound_fetches == 3)
+    cached = context.fetch("https://example.com/a")
+    check("cache still served after expiry", cached.final_url == "https://example.com/a" and len(calls) == 3)
+    check("cache keeps profile and accept apart",
+          set(context.cache) == {("https://example.com/a", "default", None),
+                                 ("https://example.com/a", "variation-cli", None),
+                                 ("https://example.com/b", "default", "application/dns-json")})
+
+
+def test_fetcher_type_error_not_retried() -> None:
+    calls: list[tuple] = []
+
+    def fetcher(url, request_profile="default", accept_override=None, *, deadline=None):
+        calls.append((url, request_profile, accept_override))
+        raise TypeError("fault inside the fetcher")
+
+    context = hv.HostedFetchContext(fetcher)
+    try:
+        context.fetch("https://example.com/a", accept_override="application/dns-json")
+        check("fetcher TypeError propagates", False)
+    except TypeError:
+        check("fetcher TypeError propagates", True)
+    check("fetcher TypeError not retried", calls == [("https://example.com/a", "default", "application/dns-json")])
+    check("failed fetch not cached", context.cache == {})
+
+
+def test_handler_shares_one_deadline() -> None:
+    data = (ROOT / "fixtures" / "valid" / "level-3" / "guide.txt").read_bytes()
+    deadlines: list = []
+    import time as _time
+
+    def fake_fetch(checked, request_profile="default", accept_override=None, deadline=None):
+        deadlines.append(deadline)
+        return fetched(checked, 200, data)
+
+    before = _time.monotonic()
+    request = _post({"url": "https://example.com/.well-known/assistant-guide.txt"}, fake_fetch)
+    after = _time.monotonic()
+    check("handler evaluated with shared deadline", request.status == 200 and len(deadlines) >= 2)
+    check("handler passes one deadline to every fetch", len(set(deadlines)) == 1)
+    check("handler deadline is the hosted budget",
+          bool(deadlines) and before + hv.HOSTED_OUTBOUND_BUDGET <= deadlines[0] <= after + hv.HOSTED_OUTBOUND_BUDGET)
 
 
 def test_not_found() -> None:
@@ -968,7 +1061,7 @@ def test_errors() -> None:
 def test_rate_limit() -> None:
     original_fetch = hv.safe_fetch
     data = (ROOT / "fixtures" / "valid" / "level-3" / "guide.txt").read_bytes()
-    hv.safe_fetch = lambda checked: fetched(checked, 200, data)
+    hv.safe_fetch = adapt_fetcher(lambda checked: fetched(checked, 200, data))
     hv._rate_hits.clear()
     try:
         last = None
@@ -1027,6 +1120,9 @@ def main() -> int:
     test_variation_profile_selection_contract()
     test_fetch_budget_and_dedup()
     test_fetch_budget_exhaustion_evidence()
+    test_shared_outbound_deadline()
+    test_fetcher_type_error_not_retried()
+    test_handler_shares_one_deadline()
     test_not_found()
     test_not_a_guide()
     test_errors()
