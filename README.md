@@ -154,11 +154,15 @@ operational instructions that a human can review in full before an assistant
 acts on them. The core claim is review integrity: the reviewed instruction
 surface and the executed instruction surface should be one bounded artifact.
 
-The current release is 2.0.0. It adds an opt-in corrected-content policy while
-preserving legacy and 1.0.0 evaluations; GuideCheck's own self-guide and frozen
-legacy reports remain 0.7.1. See the [2.0.0 profile](https://github.com/snapsynapse/guidecheck/blob/v2.0.0/profiles/2.0.0/spec.md),
+The current release is 2.1.0, a software release that evaluates the latest
+released profile, 2.0.0. Profile 2.0.0 adds an opt-in corrected-content policy
+while preserving legacy and 1.0.0 evaluations; GuideCheck's own self-guide and
+frozen legacy reports remain 0.7.1. Release 2.1.0 holds 2.0.0 evaluation to the
+profile text, adds scanner exit code 3 for inconclusive scans, and restricts
+hosted and scanner redirects to the same host. See the
+[2.0.0 profile](https://github.com/snapsynapse/guidecheck/blob/v2.0.0/profiles/2.0.0/spec.md),
 [corrected-content policy](docs/corrected-content-policy-2026-09-07.md), and
-[release notes](RELEASE_NOTES-2.0.0.md).
+release notes for [2.1.0](RELEASE_NOTES-2.1.0.md) and [2.0.0](RELEASE_NOTES-2.0.0.md).
 
 Canonical site: https://guidecheck.org/
 Verifier: https://guidecheck.org/verify
@@ -291,9 +295,10 @@ https://guidecheck.org/
 
 ## Status
 
-The current release is 2.0.0. Profile 1.0.0 remains supported as a prior
-release, and legacy profiles remain supported. See
-`RELEASE_NOTES-2.0.0.md` and `CHANGELOG.md`.
+The current release is 2.1.0, which evaluates the latest released profile,
+2.0.0. Profile 1.0.0 remains supported as a prior release, and legacy profiles
+remain supported. See `RELEASE_NOTES-2.1.0.md`, `RELEASE_NOTES-2.0.0.md` and
+`CHANGELOG.md`.
 
 This is an early-stage open standard. The most useful feedback right now is
 whether the hidden-instruction problem maps to real operational risk in your

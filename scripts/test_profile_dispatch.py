@@ -12,6 +12,7 @@ import sys
 import tempfile
 import unittest
 
+from guidecheck_constants import GUIDECHECK_VERSION
 import guidecheck_verify as gv
 import guidecheck_profiles as profiles
 import guidecheck_strict as strict
@@ -103,7 +104,7 @@ class ProfileDispatchTests(unittest.TestCase):
                 self.assertEqual(result["guide"]["achieved_level"], level)
                 self.assertIn(f"Level: {level}\n", result["compact_report"])
                 self.assertEqual(result["verifier"]["guide_profile_version"], version)
-                self.assertEqual(result["verifier"]["version"], "2.0.0" if version == "2.0.0" else "1.0.0")
+                self.assertEqual(result["verifier"]["version"], GUIDECHECK_VERSION if version == "2.0.0" else "1.0.0")
                 if version == "2.0.0":
                     self.assertEqual(result["profile_selection"], {
                         "declared_version": "2.0.0",
@@ -178,7 +179,7 @@ class ProfileDispatchTests(unittest.TestCase):
                 self.assertIn("fetched_at", anchor)
                 self.assertFalse(anchor["qualifies_for_level4"])
             if version == "2.0.0":
-                self.assertEqual(request.body["verifier"]["version"], "2.0.0")
+                self.assertEqual(request.body["verifier"]["version"], GUIDECHECK_VERSION)
                 self.assertEqual(request.body["profile_selection"]["content_policy"], "corrected-content-1")
                 self.assertEqual(request.body["profile_selection"]["anchor_policy"], "1.0.0-strict")
             calls.clear()
@@ -240,7 +241,7 @@ class ProfileDispatchTests(unittest.TestCase):
             result = subprocess.run([sys.executable, str(ROOT / "scripts/guidecheck_cli.py"), "verify", str(path), "--manifest", str(manifest_path), "--require-profile-version", "2.0.0"], text=True, capture_output=True)
             self.assertEqual(result.returncode, 1)
             output = json.loads(result.stdout)
-            self.assertEqual(output["verifier"]["version"], "2.0.0")
+            self.assertEqual(output["verifier"]["version"], GUIDECHECK_VERSION)
             self.assertEqual(output["profile_selection"], {
                 "declared_version": "2.0.0",
                 "evaluated_policy": "2.0.0",
@@ -259,7 +260,7 @@ class ProfileDispatchTests(unittest.TestCase):
                     # Keep the historical record intact and pin the replacement;
                     # evaluator/profile/guide digests and report replays stay frozen.
                     self.assertEqual(digest, "87bcb051610ab85d10faf2bf9d11bdda8b58b5d6982e3e778e9165f48e1a6479")
-                    digest = "09c3d754f030f6e1ad31a0a976640f9c66e2505c18b384d7bb38088bd3a9635f"
+                    digest = "e153ac8c0d7a4e2b91794477c5be740a070aff330d3c70527021383205124499"
                 self.assertEqual(hashlib.sha256((ROOT / name).read_bytes()).hexdigest(), digest)
 
 

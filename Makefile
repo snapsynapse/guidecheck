@@ -73,6 +73,7 @@ test-bounded-execution:
 
 test-corrected-content:
 	python3 scripts/test_corrected_content.py
+	python3 scripts/test_corrected_audit_regressions.py
 
 .PHONY: test-restricted-argv
 test-restricted-argv:

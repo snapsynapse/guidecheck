@@ -49,6 +49,13 @@ foundations are not implementation tasks to repeat.
 - SEC-003 closed 2026-12-04: hosted fetches run in the supervised worker under
   a shared 20-second deadline. See [maintenance](docs/security/maintenance.md).
   Possible follow-up: report `dns-failed` accurately on the function runtime.
+- The 2026-10-26 audit queue, SEC-001 to SEC-014, closed on 2026-12-04 and
+  ships as release 2.1.0 (SEC-005, SEC-006 and SEC-013 closed for profile
+  2.0.0; legacy and 1.0.0 stay frozen). Not yet re-triaged against that
+  closure: the later 2026-11-11 and 2026-11-22 local audits. After the v2.1.0
+  tag exists, repin the README trial from commit `3feb5e0` to the tag, which
+  contains `examples/2.0.0-corrected-bound-inline/`, and recapture its
+  evidence (the verifier then reports version 2.1.0).
 - DNS parser policy remains a bounded compatibility decision behind the
   security-maintenance queue. The
   [110-case diagnostic](docs/dns-anchor-parsing-2026-10-03.md) reproduces

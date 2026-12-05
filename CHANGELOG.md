@@ -4,6 +4,15 @@ All notable changes to GuideCheck's Human-Verifiable Assistant Guide profile and
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-04
+
+Software release. The latest released profile remains 2.0.0; legacy and 1.0.0
+evaluation, the 0.7.1 self-guide and frozen reports are unchanged. Reports
+from the 2.0.0 evaluator now carry software version 2.1.0 in
+`verifier.version`. Profile 3.0.0 text, schemas and evaluator ship in the tree
+as an unreleased draft. Behavior changes for callers are listed in
+`RELEASE_NOTES-2.1.0.md`.
+
 ### Added
 
 - Add draft profile text for an opt-in profile 3.0.0 in `profiles/3.0.0/`
@@ -99,6 +108,26 @@ All notable changes to GuideCheck's Human-Verifiable Assistant Guide profile and
 
 ### Fixed
 
+- Close SEC-004 and SEC-025: the hosted verifier and the scanner's URL mode
+  follow a redirect only to the same host, or between a host and its `www.`
+  form. Any other redirect, including to another subdomain of the same site
+  or between tenants of a shared hosting suffix, fails with the new error
+  code `cross-host-redirect`, which replaces `cross-domain-redirect`. The
+  approximate registered-domain helper is removed from the fetch module.
+- Close SEC-005, SEC-006 and SEC-013 for profile 2.0.0 by bringing the 2.0.0
+  evaluator in line with its own normative text. An action that declares
+  `code-executing` behind a command head no classification table recognizes
+  (a wrapper) reports `action.exec-target-unresolved`. A `normal` action's
+  redirection target must resolve inside its declared `cwd`, reported as the
+  new `command.redirection-target`. A manifest with an empty `guide-path`, a
+  `guide-version` that is not a semantic version, or an `immutable-release-url`
+  that is not an https URL reports the new `manifest.field-invalid` and is
+  invalid. Guides declaring 2.0.0 that relied on these gaps now score lower,
+  in the local CLI and, once deployed, the hosted verifier. Legacy and 1.0.0
+  evaluation, frozen reports, fixtures and the 3.0.0 draft are unchanged.
+- Record SEC-011 and SEC-012 as closed: earlier hardening already escapes
+  scanner text output and returns structured 400 responses for malformed
+  hosted requests; tests and a production check confirm both.
 - Close SEC-008, SEC-009 and SEC-010: incomplete scans no longer report
   success, and directory mode now scans `llms.txt`, which URL mode already
   probed.
@@ -619,7 +648,8 @@ Initial draft for review.
 - designated standard primary verifier at `https://guidecheck.org/verify`
 - canonical site at `https://guidecheck.org/`
 
-[Unreleased]: https://github.com/snapsynapse/guidecheck/compare/v2.0.0...HEAD
+[Unreleased]: https://github.com/snapsynapse/guidecheck/compare/v2.1.0...HEAD
+[2.1.0]: https://github.com/snapsynapse/guidecheck/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/snapsynapse/guidecheck/compare/v1.0.0...v2.0.0
 [1.0.0]: https://github.com/snapsynapse/guidecheck/compare/v0.7.1...v1.0.0
 [0.7.1]: https://github.com/snapsynapse/guidecheck/compare/v0.7.0...v0.7.1

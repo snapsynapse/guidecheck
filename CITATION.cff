@@ -1,8 +1,8 @@
 cff-version: 1.2.0
 message: "If you cite or build on GuideCheck, cite the specification repository."
 title: "GuideCheck: Human-Verifiable Assistant Guide profile"
-version: "2.0.0"
-date-released: 2026-09-07
+version: "2.1.0"
+date-released: 2026-12-04
 type: software
 authors:
   - family-names: Rogers

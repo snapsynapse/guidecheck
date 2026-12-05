@@ -2,7 +2,7 @@
 
 This how-to builds one `assistant-guide.txt` under released profile 2.0.0 and runs the local reference verifier after each step, so we can see what each addition buys. It ends at Level 3 with no blocking findings. Level 4 needs fetched provenance evidence, which no GuideCheck verifier awards today; see [ADOPTION.md](../ADOPTION.md) for that path.
 
-Each step has a matching file in [examples/first-guide/](../examples/first-guide/), so the runs below can be repeated exactly. Every report on this page is real output captured on 2026-11-24 with `guidecheck-reference-local 2.0.0` on Python 3.15.2; only the `metadata.last-reviewed.age` count will differ on a later run. Conformance is not safety: Level 3 says the guide is reviewable and its actions are bounded, not that they are safe to run.
+Each step has a matching file in [examples/first-guide/](../examples/first-guide/), so the runs below can be repeated exactly. Every report on this page is real output captured on 2026-11-24 with `guidecheck-reference-local 2.0.0` on Python 3.15.2 and rechecked on 2026-12-04 with release 2.1.0, which changes only the verifier version line; only the `metadata.last-reviewed.age` count will differ on a later run. Conformance is not safety: Level 3 says the guide is reviewable and its actions are bounded, not that they are safe to run.
 
 ## Before you start
 
@@ -53,7 +53,7 @@ python3 scripts/guidecheck_verify.py examples/first-guide/step-1.txt --require-p
 ```
 Exit code 1. The compact report:
 ```text
-Verifier: guidecheck-reference-local 2.0.0
+Verifier: guidecheck-reference-local 2.1.0
 Guide: examples/first-guide/step-1.txt
 Profile: 2.0.0 (declared 2.0.0)
 Content policy: corrected-content-1
@@ -138,7 +138,7 @@ python3 scripts/guidecheck_verify.py examples/first-guide/step-2.txt --require-p
 ```
 Exit code 1. The compact report:
 ```text
-Verifier: guidecheck-reference-local 2.0.0
+Verifier: guidecheck-reference-local 2.1.0
 Guide: examples/first-guide/step-2.txt
 Profile: 2.0.0 (declared 2.0.0)
 Content policy: corrected-content-1
@@ -174,7 +174,7 @@ python3 scripts/guidecheck_verify.py examples/first-guide/step-3.txt --require-p
 ```
 Exit code 0. The compact report:
 ```text
-Verifier: guidecheck-reference-local 2.0.0
+Verifier: guidecheck-reference-local 2.1.0
 Guide: examples/first-guide/step-3.txt
 Profile: 2.0.0 (declared 2.0.0)
 Content policy: corrected-content-1

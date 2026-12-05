@@ -163,25 +163,41 @@ def test_header_capture() -> None:
     )
 
 
-def test_same_domain_redirect() -> None:
-    result = with_fake_fetch(
-        [
-            FakeResponse(302, {"Location": "https://docs.example.com/guide.txt"}),
-            FakeResponse(200, {"Content-Type": "text/plain"}, b"ok"),
-        ],
-        "https://example.com/.well-known/assistant-guide.txt",
-    )
-    check("same-domain redirect final", result.final_url == "https://docs.example.com/guide.txt")
-    check("same-domain redirect recorded", len(result.redirects) == 1)
+def test_same_host_and_www_redirects() -> None:
+    for start, target in (
+        ("https://example.com/.well-known/assistant-guide.txt", "https://example.com/guide.txt"),
+        ("https://example.com/.well-known/assistant-guide.txt", "https://www.example.com/guide.txt"),
+        ("https://www.example.com/.well-known/assistant-guide.txt", "https://example.com/guide.txt"),
+        ("https://EXAMPLE.com/.well-known/assistant-guide.txt", "https://example.com./guide.txt"),
+    ):
+        result = with_fake_fetch(
+            [
+                FakeResponse(302, {"Location": target}),
+                FakeResponse(200, {"Content-Type": "text/plain"}, b"ok"),
+            ],
+            start,
+        )
+        check(f"redirect {start} -> {target} final", result.final_url == target)
+        check(f"redirect {start} -> {target} recorded", len(result.redirects) == 1)
 
 
-def test_cross_domain_redirect() -> None:
-    expect_error(
-        "cross-domain redirect",
-        [FakeResponse(302, {"Location": "https://example.net/guide.txt"})],
-        "https://example.com/.well-known/assistant-guide.txt",
-        "cross-domain-redirect",
-    )
+def test_cross_host_redirect() -> None:
+    # SEC-004 and SEC-025: another host is refused even on the same
+    # registered domain, on a shared hosting suffix, or as an IP literal.
+    for start, target in (
+        ("https://example.com/guide.txt", "https://example.net/guide.txt"),
+        ("https://example.com/guide.txt", "https://docs.example.com/guide.txt"),
+        ("https://publisher.github.io/guide.txt", "https://other.github.io/guide.txt"),
+        ("https://publisher.vercel.app/guide.txt", "https://other.vercel.app/guide.txt"),
+        ("https://www.example.com/guide.txt", "https://www.www.example.com/guide.txt"),
+        ("https://203.0.113.7/guide.txt", "https://8.8.113.7/guide.txt"),
+    ):
+        expect_error(
+            f"cross-host redirect {start} -> {target}",
+            [FakeResponse(302, {"Location": target})],
+            start,
+            "cross-host-redirect",
+        )
 
 
 def test_bad_redirect() -> None:
@@ -269,7 +285,7 @@ def test_redirect_bodies() -> None:
 
 def test_redirect_rejections() -> None:
     for target, code in (("ftp://example.com/next", "scheme"),
-                         ("https://example.net/next", "cross-domain-redirect")):
+                         ("https://example.net/next", "cross-host-redirect")):
         response = UnreadRedirect(302, {"Location": target})
         expect_error(code, [response], "https://example.com/guide.txt", code)
         check_redirect_cleanup(code, [response])
@@ -280,7 +296,7 @@ def test_redirect_rejections() -> None:
         ip = "93.184.216.34" if host == "example.com" else "127.0.0.1"
         return [(gf.socket.AF_INET, gf.socket.SOCK_STREAM, 6, "", (ip, port))]
 
-    response = UnreadRedirect(302, {"Location": "https://private.example.com/next"})
+    response = UnreadRedirect(302, {"Location": "https://www.example.com/next"})
     with patch.object(gf.socket, "getaddrinfo", side_effect=addresses):
         expect_error("private redirect", [response], "https://example.com/guide.txt",
                      "blocked-target", resolver=gf._resolve)
@@ -319,11 +335,11 @@ def test_redirect_failures() -> None:
         check_redirect_cleanup(f"final {code}", [response])
 
     def failing_resolver(host, port):
-        if host == "next.example.com":
+        if host == "www.example.com":
             raise gf.FetchError("dns-failed", "the host could not be resolved")
         return ["93.184.216.34"]
 
-    response = UnreadRedirect(302, {"Location": "https://next.example.com/next"})
+    response = UnreadRedirect(302, {"Location": "https://www.example.com/next"})
     expect_error("next-hop DNS failure", [response], "https://example.com/start",
                  "dns-failed", resolver=failing_resolver)
     check_redirect_cleanup("next-hop DNS failure", [response])
@@ -376,8 +392,8 @@ def test_content_variation_model() -> None:
 def main() -> int:
     test_success()
     test_header_capture()
-    test_same_domain_redirect()
-    test_cross_domain_redirect()
+    test_same_host_and_www_redirects()
+    test_cross_host_redirect()
     test_bad_redirect()
     test_too_many_redirects()
     test_size_limits()

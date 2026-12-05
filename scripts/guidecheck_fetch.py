@@ -12,7 +12,8 @@ controls described in docs/vercel-migration-handoff.md:
 - resolved IP re-checked after every redirect
 - response size capped before and during buffering
 - connect, read, and total request deadlines enforced
-- redirects limited and recorded; cross-registered-domain redirects rejected
+- redirects limited and recorded; a redirect to another host is rejected,
+  except between a host and its www. form
 - fetch errors sanitized before they reach the caller
 
 Standard library only. Not a Vercel route. Imported by api/verify.py and
@@ -58,17 +59,6 @@ REPORT_HEADERS = {
     "content-length",
 }
 
-# Best-effort multi-label public suffixes so a redirect from example.co.uk to
-# evil.co.uk is treated as cross-domain. This is a curated subset, not the full
-# Public Suffix List; the redirect policy is deliberately strict by default.
-_MULTI_SUFFIXES = {
-    "co.uk", "org.uk", "gov.uk", "ac.uk", "me.uk", "ltd.uk", "plc.uk",
-    "co.jp", "or.jp", "ne.jp", "com.au", "net.au", "org.au", "edu.au",
-    "co.nz", "org.nz", "co.za", "com.br", "com.mx", "co.in", "co.kr",
-    "com.sg", "com.cn", "com.hk", "com.tw",
-}
-
-
 class FetchError(Exception):
     """A fetch failure whose message is safe to return to API clients.
 
@@ -92,15 +82,25 @@ class FetchResult:
     tls_valid: bool = True
 
 
-def registered_domain(host: str) -> str:
-    """Approximate the registered domain (eTLD+1) for redirect-scope checks."""
-    host = host.lower().strip(".")
-    labels = host.split(".")
-    if len(labels) <= 2:
-        return host
-    if ".".join(labels[-2:]) in _MULTI_SUFFIXES:
-        return ".".join(labels[-3:])
-    return ".".join(labels[-2:])
+def redirect_host_allowed(origin_host: str, host: str) -> bool:
+    """True when a redirect from origin_host to host stays on the same host.
+
+    Redirects keep the exact host, compared case-insensitively without a
+    trailing dot, with one exception: a host and its "www." form, in either
+    direction. A registered-domain comparison cannot tell tenants of a
+    shared suffix (github.io, vercel.app) apart without a maintained public
+    suffix list, and compares IP literals and non-ASCII labels by text, so
+    the exact host is the boundary (SEC-004, SEC-025).
+    """
+    left = origin_host.lower().rstrip(".")
+    right = host.lower().rstrip(".")
+    if not left or not right:
+        return False
+    if left == right:
+        return True
+    bare, prefixed = (left, right) if len(left) < len(right) else (right, left)
+    # Only one www. step: www.example.com and www.www.example.com differ.
+    return prefixed == "www." + bare and not bare.startswith("www.")
 
 
 def ip_is_blocked(ip: ipaddress._BaseAddress) -> bool:
@@ -255,7 +255,7 @@ def _fetch_in_process(
         expires = min(expires, deadline)
     current = url
     redirects: list[dict[str, object]] = []
-    origin_domain: str | None = None
+    origin_host: str | None = None
 
     for _ in range(MAX_REDIRECTS + 1):
         _remaining(expires)
@@ -268,13 +268,12 @@ def _fetch_in_process(
             raise FetchError("invalid-url", "the URL has no host")
         port = parts.port or 443
 
-        domain = registered_domain(host)
-        if origin_domain is None:
-            origin_domain = domain
-        elif domain != origin_domain:
+        if origin_host is None:
+            origin_host = host
+        elif not redirect_host_allowed(origin_host, host):
             raise FetchError(
-                "cross-domain-redirect",
-                "the URL redirected to a different registered domain",
+                "cross-host-redirect",
+                "the URL redirected to a different host",
             )
 
         addrs = _resolve(host, port)

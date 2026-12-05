@@ -115,7 +115,8 @@ Canonical site: https://guidecheck.org/ · Verifier: https://guidecheck.org/veri
   consistent with them, not the other way around.
 - Software, engine, released-profile, and self-guide versions are separate in
   `scripts/guidecheck_constants.py`. The legacy engine has frozen constants.
-  `scripts/check_version_sync.py` checks the 2.0.0 release surfaces while
+  `scripts/check_version_sync.py` checks the 2.1.0 release surfaces (and
+  profile 2.0.0 surfaces against `LATEST_RELEASED_PROFILE_VERSION`) while
   legacy/self-guide surfaces remain 0.7.1; release work must not rewrite the
   published self-guide or its anchors.
 - `finding-ids.md` is the normative registry for finding ids; new finding ids
@@ -173,8 +174,15 @@ verify locally against `.github/allowed_signers`; citation metadata is in
 
 ## Current state
 
-- The current release is 2.0.0. Profile 1.0.0 remains supported as a prior
-  release (see `CHANGELOG.md`).
+- The current release is 2.1.0 (prepared 2026-12-04), a software release that
+  evaluates the latest released profile, 2.0.0. Profile 1.0.0 remains
+  supported as a prior release (see `CHANGELOG.md`). `verifier.version` in
+  2.0.0 reports is the software version; profile identity is in
+  `profile_selection`. Release 2.1.0 closed the 2026-10-26 audit
+  (SEC-001 to SEC-014): supervised hosted fetch worker with a shared 20-second
+  deadline, linear-time scanner, scanner exit 3 for inconclusive scans,
+  2.0.0 evaluation held to its profile text, and exact-host redirects
+  (`cross-host-redirect`, with a one-step `www.` exception).
 - Scanner foundation (2026-07-07): added `guidecheck scan`, a standalone
   instruction-surface scanner for existing files (AGENTS.md/CLAUDE.md/
   README/SKILL/llms.txt/assistant-guide.txt) that flags hidden-instruction
