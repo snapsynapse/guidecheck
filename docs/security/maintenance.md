@@ -245,15 +245,34 @@ The stated limit is unchanged: the gate lives in the tagged tree, so an actor
 able to push both a tag and a workflow change can remove it. Repository rules
 and credential scoping cover that actor.
 
+## SEC-007 closure
+
+Status: fixed on `main` on 2026-12-04; scanner users receive it with the next
+release. The scanner's HTML comment, styled-element and tag-stripping paths
+now use bounded tokenizers, and the zero-width joiner check finds visible
+neighbors in one forward pass, so scan time grows linearly with input size.
+Before the change, inputs of a few kilobytes could hold a scan for minutes.
+
+Findings are unchanged: the tokenizers give the same results as the former
+regexes on every tracked text file in the repository and on 150,000 generated
+inputs, and the existing scanner tests and fixtures pass unchanged.
+`scripts/test_scanner_complexity.py` holds each adversarial shape to a time
+budget and pins the former matching behavior (first closer, retry after a
+stray opener, whole-element consumption, case-insensitive close tags).
+Evidence: `out/security-sec007-2026-12-04/` (local).
+
+The selected direction to reduce the scanner to the deterministic byte check
+(`INTENT.md`, 2026-11-11) would remove these pattern paths altogether; this fix
+does not depend on it.
+
 ## Remaining remediation queue
 
-These are the ten findings remaining after delivered SEC-002 containment and
-the SEC-003 and SEC-014 closures. They retain their 2026-10-26 severity and
+These are the nine findings remaining after delivered SEC-002 containment and
+the SEC-003, SEC-007 and SEC-014 closures. They retain their 2026-10-26 severity and
 evidence scope; no new full audit is claimed.
 
 | Order | Finding | Severity | Next bounded work |
 |---|---|---|---|
-| 2 | SEC-007: nonlinear scanner CPU cost | Medium | Replace styled-element/comment regexes and repeated neighbor scans with bounded tokenization and linear passes. Scanner scope, not attributed to the hosted verifier. |
 | 3 | SEC-008: clean result for truncated local prefix | Medium | Limit-plus-one local reads and an incomplete, nonzero result. |
 | 3 | SEC-009: skipped NUL input returns success | Medium | Define skipped/incomplete counters and exit semantics with compatibility review. |
 | 3 | SEC-010: directory inventory omits llms.txt | Low | Reconcile directory inventory with URL discovery alongside scanner completeness. |

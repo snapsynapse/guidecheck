@@ -94,6 +94,11 @@ All notable changes to GuideCheck's Human-Verifiable Assistant Guide profile and
 
 ### Fixed
 
+- Close SEC-007: the scanner finds HTML comments, styled elements and tags with
+  bounded tokenizers, and checks zero-width joiner context in one forward
+  pass, so scan time grows linearly with input size. Findings are unchanged;
+  `scripts/test_scanner_complexity.py` holds adversarial inputs to a time
+  budget and pins the former matching behavior.
 - Close SEC-003: the hosted verifier now runs every fetch in a supervised
   child process under one 20-second outbound deadline shared by the request's
   fetches, and stops the child when it passes. The transport caps each socket

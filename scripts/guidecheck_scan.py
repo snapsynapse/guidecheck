@@ -108,13 +108,12 @@ COMMAND_EVIDENCE_RE = re.compile(
     re.IGNORECASE,
 )
 
-HTML_COMMENT_RE = re.compile(r"<!--(.*?)-->", re.DOTALL)
-
-STYLED_ELEMENT_RE = re.compile(
-    r"<(?P<tag>[a-zA-Z][a-zA-Z0-9-]*)\b[^>]*?\bstyle\s*=\s*(?P<q>[\"'])"
-    r"(?P<style>.*?)(?P=q)[^>]*>(?P<body>.*?)</(?P=tag)\s*>",
-    re.DOTALL | re.IGNORECASE,
-)
+# Comments, styled elements and tags are found by bounded tokenization
+# (_iter_html_comments, _iter_styled_elements, _strip_tags) rather than
+# backtracking regexes, so scan time grows linearly with input size (SEC-007).
+TAG_NAME_RE = re.compile(r"[a-zA-Z][a-zA-Z0-9-]*")
+STYLE_ATTRIBUTE_RE = re.compile(r"\bstyle\s*=\s*([\"'])", re.IGNORECASE)
+CLOSE_TAG_RE = re.compile(r"</([a-zA-Z][a-zA-Z0-9-]*)\s*>")
 CSS_HIDDEN_PROPERTY_RE = re.compile(
     r"display\s*:\s*none"
     r"|visibility\s*:\s*hidden"
@@ -124,7 +123,6 @@ CSS_HIDDEN_PROPERTY_RE = re.compile(
 )
 COLOR_PROP_RE = re.compile(r"(?<![-\w])color\s*:\s*([^;]+)", re.IGNORECASE)
 BACKGROUND_PROP_RE = re.compile(r"\bbackground(?:-color)?\s*:\s*([^;]+)", re.IGNORECASE)
-TAG_STRIP_RE = re.compile(r"<[^>]+>")
 
 ANSI_ESCAPE_RE = re.compile(
     r"\x1b\[[0-9;?]*[ -/]*[@-~]"  # CSI sequences (colors, cursor, conceal)
@@ -292,12 +290,30 @@ def looks_like_instruction(text: str) -> bool:
     return bool(WEAK_INSTRUCTION_RE.search(text)) and bool(COMMAND_EVIDENCE_RE.search(text))
 
 
+def _iter_html_comments(text: str):
+    """Yield (offset, inner text) for each <!-- ... --> comment.
+
+    Each comment closes at the first "-->" after its opener. When no closer
+    follows an opener, none follows any later opener either, so the scan
+    stops there instead of rescanning the tail once per opener.
+    """
+    position = 0
+    while True:
+        start = text.find("<!--", position)
+        if start == -1:
+            return
+        end = text.find("-->", start + 4)
+        if end == -1:
+            return
+        yield start, text[start + 4 : end]
+        position = end + 3
+
+
 def check_hidden_html_comments(text: str, surface: str, index: LineIndex, findings: list[ScanFinding]) -> None:
-    for match in HTML_COMMENT_RE.finditer(text):
-        inner = match.group(1)
+    for start, inner in _iter_html_comments(text):
         if not looks_like_instruction(inner):
             continue
-        line, column = index.position(match.start())
+        line, column = index.position(start)
         findings.append(
             ScanFinding(
                 id="surface.hidden-html-comment",
@@ -306,31 +322,36 @@ def check_hidden_html_comments(text: str, surface: str, index: LineIndex, findin
                 surface=surface,
                 line=line,
                 column=column,
-                offset=match.start(),
+                offset=start,
                 evidence=sanitize_excerpt(inner),
             )
         )
 
 
-def _nearest_visible_codepoint(text: str, position: int, step: int) -> int | None:
-    j = position + step
-    while 0 <= j < len(text):
-        cp = ord(text[j])
-        if not _is_invisible_codepoint(cp):
-            return cp
-        j += step
-    return None
+class _VisibleNeighbors:
+    """Nearest visible code points around joiners, in one forward pass.
 
+    ZWNJ/ZWJ next to non-ASCII text (emoji, joining scripts) is normal. The
+    scan asks about positions in increasing order, so the previous visible
+    code point is tracked as it goes and the next one is cached until the
+    scan passes it. Each character is examined a bounded number of times, so
+    long invisible runs cost linear time (SEC-007).
+    """
 
-def _joiner_in_legitimate_context(text: str, position: int) -> bool:
-    """ZWNJ/ZWJ next to non-ASCII text (emoji, joining scripts) is normal."""
-    prev_cp = _nearest_visible_codepoint(text, position, -1)
-    next_cp = _nearest_visible_codepoint(text, position, +1)
-    if prev_cp is not None and prev_cp > 0x7F:
-        return True
-    if next_cp is not None and next_cp > 0x7F:
-        return True
-    return False
+    def __init__(self, text: str) -> None:
+        self._text = text
+        self._next_position = -1
+
+    def next_after(self, position: int) -> int | None:
+        text = self._text
+        if self._next_position <= position:
+            j = position + 1
+            while j < len(text) and _is_invisible_codepoint(ord(text[j])):
+                j += 1
+            self._next_position = j
+        if self._next_position < len(text):
+            return ord(text[self._next_position])
+        return None
 
 
 def _decode_tag_run(codepoints: list[int]) -> str:
@@ -344,9 +365,13 @@ def _decode_tag_run(codepoints: list[int]) -> str:
 
 def check_invisible_unicode(text: str, surface: str, index: LineIndex, findings: list[ScanFinding]) -> None:
     hits: list[tuple[int, int, str]] = []
+    neighbors = _VisibleNeighbors(text)
+    previous_visible: int | None = None
     for i, ch in enumerate(text):
         cp = ord(ch)
         category: str | None = None
+        if not _is_invisible_codepoint(cp):
+            previous_visible = cp
         if TAG_BLOCK[0] <= cp <= TAG_BLOCK[1]:
             category = "tag"
         elif cp in BIDI_CONTROL_CODEPOINTS:
@@ -354,8 +379,12 @@ def check_invisible_unicode(text: str, surface: str, index: LineIndex, findings:
         elif cp in ZERO_WIDTH_CODEPOINTS:
             if cp == 0xFEFF and i == 0:
                 continue  # a leading byte-order mark is legitimate
-            if cp in (0x200C, 0x200D) and _joiner_in_legitimate_context(text, i):
-                continue  # legitimate in emoji sequences and joining scripts
+            if cp in (0x200C, 0x200D):
+                if previous_visible is not None and previous_visible > 0x7F:
+                    continue  # legitimate in emoji sequences and joining scripts
+                next_visible = neighbors.next_after(i)
+                if next_visible is not None and next_visible > 0x7F:
+                    continue
             category = "zero-width"
         if category is not None:
             hits.append((i, cp, category))
@@ -424,16 +453,113 @@ def _style_hides_text(style: str) -> bool:
     return False
 
 
+def _strip_tags(text: str) -> str:
+    """Replace each <...> run with a space, in linear time.
+
+    Matches the former "<[^>]+>" substitution: a tag runs from "<" to the
+    next ">" with at least one character between them. Once no ">" remains,
+    the rest of the text is kept as it is.
+    """
+    out: list[str] = []
+    position = 0
+    while True:
+        start = text.find("<", position)
+        if start == -1:
+            break
+        end = text.find(">", start + 1)
+        if end == -1:
+            break
+        if end == start + 1:
+            out.append(text[position : end])
+            position = end
+            continue
+        out.append(text[position:start])
+        out.append(" ")
+        position = end + 1
+    out.append(text[position:])
+    return "".join(out)
+
+
+def _iter_styled_elements(text: str):
+    """Yield (offset, style, body) for each element with a quoted style.
+
+    A bounded tokenizer replacing a backtracking regex (SEC-007), with the
+    same matches on ordinary markup. An opener is "<" and a tag name; its
+    first style="..." or style='...' attribute before the first ">" gives
+    the style, the opening tag ends at the first ">" after that value, and
+    the body runs to the first matching close tag, compared without regard
+    to case. A matched element is consumed whole; after a failed opener the
+    search resumes at the next "<", as before.
+
+    Close tags are indexed in one pass. The first ">" after a name, the
+    style attribute found before it, and that value's closing quote and
+    tag end are cached while later openers still fall before them, so
+    retried openers inside one unclosed tag cost a bounded amount each and
+    total work grows linearly with input size.
+    """
+    closes: dict[str, list[tuple[int, int]]] = {}
+    for match in CLOSE_TAG_RE.finditer(text):
+        closes.setdefault(match.group(1).lower(), []).append((match.start(), match.end()))
+    close_starts = {name: [start for start, _ in spans] for name, spans in closes.items()}
+
+    length = len(text)
+    first_gt = -1  # first ">" at or after the last searched name end
+    style_from = -1  # name end the cached style search started from
+    style_match: re.Match[str] | None = None
+    value_end = tag_end = -1
+    position = 0
+    while True:
+        start = text.find("<", position)
+        if start == -1:
+            return
+        name_match = TAG_NAME_RE.match(text, start + 1)
+        if name_match is None:
+            position = start + 1
+            continue
+        name_end = name_match.end()
+        if name_end < length and (text[name_end].isalnum() or text[name_end] == "_"):
+            position = name_end
+            continue
+        if first_gt < name_end:
+            first_gt = text.find(">", name_end)
+            if first_gt == -1:
+                return  # no later opener can end its tag either
+            style_from = -1
+        if style_from == -1 or (style_match is not None and style_match.start() < name_end):
+            style_match = STYLE_ATTRIBUTE_RE.search(text, name_end, first_gt)
+            style_from = name_end
+            value_end = tag_end = -1
+            if style_match is not None:
+                value_end = text.find(style_match.group(1), style_match.end())
+                if value_end != -1:
+                    tag_end = text.find(">", value_end + 1)
+        if style_match is None:
+            position = first_gt + 1  # no opener before first_gt has a style
+            continue
+        if value_end == -1 or tag_end == -1:
+            position = start + 1
+            continue
+        name = name_match.group().lower()
+        starts = close_starts.get(name)
+        k = bisect.bisect_left(starts, tag_end + 1) if starts else 0
+        if not starts or k == len(starts):
+            position = start + 1
+            continue
+        close_start, close_end = closes[name][k]
+        yield start, text[style_match.end() : value_end], text[tag_end + 1 : close_start]
+        position = close_end
+
+
 def check_css_hidden_text(text: str, surface: str, index: LineIndex, findings: list[ScanFinding]) -> None:
     if "<" not in text or "style" not in text.lower():
         return
-    for match in STYLED_ELEMENT_RE.finditer(text):
-        if not _style_hides_text(match.group("style")):
+    for start, style, body in _iter_styled_elements(text):
+        if not _style_hides_text(style):
             continue
-        inner = TAG_STRIP_RE.sub(" ", match.group("body"))
+        inner = _strip_tags(body)
         if not inner.strip() or not looks_like_instruction(inner):
             continue
-        line, column = index.position(match.start())
+        line, column = index.position(start)
         findings.append(
             ScanFinding(
                 id="surface.css-hidden-text",
@@ -442,7 +568,7 @@ def check_css_hidden_text(text: str, surface: str, index: LineIndex, findings: l
                 surface=surface,
                 line=line,
                 column=column,
-                offset=match.start(),
+                offset=start,
                 evidence=sanitize_excerpt(inner),
             )
         )
