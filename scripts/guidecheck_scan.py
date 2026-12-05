@@ -49,6 +49,7 @@ SURFACE_FILENAMES = {
     "readme.md",
     "skill.md",
     "assistant-guide.txt",
+    "llms.txt",
 }
 SURFACE_SUFFIX = ".skill.md"
 
@@ -130,6 +131,16 @@ ANSI_ESCAPE_RE = re.compile(
     r"|\x1b[@-Z\\-_]"  # other C1 escapes
     r"|\x1b"  # any bare ESC byte
 )
+
+
+# Exit status: 0 when every discovered surface was read in full and no
+# supported form was found, 1 when anything was found, 2 for a usage or fetch
+# failure, and 3 when nothing was found but some surface was skipped,
+# truncated or not followed, so the result is inconclusive (SEC-008, SEC-009).
+EXIT_CLEAN = 0
+EXIT_FINDINGS = 1
+EXIT_ERROR = 2
+EXIT_INCONCLUSIVE = 3
 
 
 class ScanError(Exception):
@@ -824,9 +835,12 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
             "Scan an instruction surface (file, directory, or https URL) for "
             "supported forms of four hidden-instruction channels: HTML comments, "
             "invisible Unicode, inline CSS-hidden text, and ANSI escape sequences. "
-            "Detection favors precision over recall. Exit status 0 means no "
-            "supported form was detected in the content that was read; it does "
-            "not mean the input is safe or that every surface was read in full."
+            "Detection favors precision over recall. Exit status 0 means every "
+            "discovered surface was read in full and no supported form was "
+            "detected; it does not mean the input is safe. Exit status 1 means "
+            "something was found, 2 means a usage or fetch error, and 3 means "
+            "nothing was found but some surface was skipped, truncated or not "
+            "followed, so the result is inconclusive."
         ),
     )
     parser.add_argument("target", help="File path, directory, or https URL")
@@ -868,7 +882,7 @@ def main(argv: list[str] | None = None) -> int:
                 raise ScanError(f"target not found: {target}")
     except ScanError as exc:
         print(printable_label(f"guidecheck scan: {exc}"), file=sys.stderr)
-        return 2
+        return EXIT_ERROR
 
     total = sum(len(report.findings) for report in reports)
     if args.json:
@@ -884,10 +898,12 @@ def main(argv: list[str] | None = None) -> int:
             print(f"\n{total} finding(s) across {len(reports)} {surfaces_word}.")
         else:
             print(f"\nNo findings across {len(reports)} {surfaces_word}.")
-        incomplete = sum(1 for report in reports if report.incomplete) + len(not_followed)
-        if incomplete:
-            print(f"{incomplete} surface(s) were skipped, truncated or not followed; this result does not cover them.")
-    return 1 if total else 0
+    incomplete = sum(1 for report in reports if report.incomplete) + len(not_followed)
+    if not args.json and incomplete:
+        print(f"{incomplete} surface(s) were skipped, truncated or not followed; this result does not cover them.")
+    if total:
+        return EXIT_FINDINGS
+    return EXIT_INCONCLUSIVE if incomplete else EXIT_CLEAN
 
 
 if __name__ == "__main__":

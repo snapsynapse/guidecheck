@@ -106,7 +106,7 @@ Customize
 ```bash
 python3 scripts/guidecheck_scan.py 'INSTRUCTION_FILE' --json
 ```
-The scanner reports findings such as `surface.hidden-html-comment`, invisible Unicode, supported CSS-hidden text, and ANSI escapes. It does not award a conformance level. Run against this repository's own `CLAUDE.md` it reported 0 findings (exit 0). Detection favors precision over recall: no findings means no supported channel was detected in that input, not that the file is safe or that all prompt injection was excluded. In directory mode the scanner does not follow symbolic links and reads at most 2 MiB of each file; `summary.surfaces_incomplete` in the JSON output counts surfaces that were skipped, truncated or not followed, and the exit code does not reflect them, so check that field when a clean result has to mean every surface was read.
+The scanner reports findings such as `surface.hidden-html-comment`, invisible Unicode, supported CSS-hidden text, and ANSI escapes. It does not award a conformance level. Run against this repository's own `CLAUDE.md` it reported 0 findings (exit 0). Detection favors precision over recall: no findings means no supported channel was detected in that input, not that the file is safe or that all prompt injection was excluded. In directory mode the scanner does not follow symbolic links and reads at most 2 MiB of each file; `summary.surfaces_incomplete` in the JSON output counts surfaces that were skipped, truncated or not followed. Exit code 0 means every discovered surface was read in full and nothing was detected, 1 means something was detected, 2 means a usage or fetch error, and 3 means nothing was detected but some surface was not read in full, so the result is inconclusive.
 
 ## What to do with a blocking finding
 

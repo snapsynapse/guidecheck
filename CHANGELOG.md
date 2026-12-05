@@ -91,9 +91,17 @@ All notable changes to GuideCheck's Human-Verifiable Assistant Guide profile and
   the release date. The structured, visible, and `article:modified_time` dates
   must agree and fall between the release date and the current UTC date; the
   stated release date remains pinned to the CHANGELOG.
+- `guidecheck scan` exits 3 (inconclusive) when it finds nothing but a surface
+  was skipped, truncated or not followed. Exit 0 now means every discovered
+  surface was read in full and nothing was found; findings still exit 1 and
+  usage or fetch errors 2. Callers that gate on exit 0 now treat an
+  incomplete scan as a failure.
 
 ### Fixed
 
+- Close SEC-008, SEC-009 and SEC-010: incomplete scans no longer report
+  success, and directory mode now scans `llms.txt`, which URL mode already
+  probed.
 - Close SEC-007: the scanner finds HTML comments, styled elements and tags with
   bounded tokenizers, and checks zero-width joiner context in one forward
   pass, so scan time grows linearly with input size. Findings are unchanged;

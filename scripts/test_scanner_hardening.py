@@ -66,7 +66,7 @@ class SymlinkTests(TreeCase):
         (self.repo / "AGENTS.md").symlink_to(self.outside / "colored.log")
         code, out, _ = run(str(self.repo), "--json")
         result = json.loads(out)
-        self.assertEqual(code, 0)
+        self.assertEqual(code, gs.EXIT_INCONCLUSIVE)
         self.assertNotIn("OUTSIDE_TREE_MARKER", out)
         self.assertEqual([Path(s["surface"]).name for s in result["surfaces"]], ["README.md"])
         self.assertEqual([Path(p).name for p in result["links_not_followed"]], ["AGENTS.md"])
@@ -77,7 +77,7 @@ class SymlinkTests(TreeCase):
         (self.outside / "colored.log").write_text(OUTSIDE_LOG_LINE)
         (self.repo / "CLAUDE.md").symlink_to(self.outside / "colored.log")
         code, out, _ = run(str(self.repo))
-        self.assertEqual(code, 0)
+        self.assertEqual(code, gs.EXIT_INCONCLUSIVE)
         self.assertNotIn("OUTSIDE_TREE_MARKER", out)
         self.assertIn("CLAUDE.md: symbolic link, not followed and not scanned", out)
         self.assertIn("1 surface(s) were skipped, truncated or not followed", out)
@@ -132,7 +132,7 @@ class BoundedReadTests(TreeCase):
             self.assertEqual(report.findings, [])
             code, out, _ = run(str(path), "--json")
             result = json.loads(out)
-            self.assertEqual(code, 0)  # exit status is unchanged by this change
+            self.assertEqual(code, gs.EXIT_INCONCLUSIVE)
             self.assertIs(result["surfaces"][0]["truncated"], True)
             self.assertEqual(result["summary"]["surfaces_incomplete"], 1)
             _, text, _ = run(str(path))
@@ -168,8 +168,39 @@ class BoundedReadTests(TreeCase):
     def test_skipped_binary_surface_counts_as_incomplete(self):
         (self.repo / "AGENTS.md").write_bytes(b"Visible\x00" + FLAGGED.encode())
         code, out, _ = run(str(self.repo), "--json")
-        self.assertEqual(code, 0)
+        self.assertEqual(code, gs.EXIT_INCONCLUSIVE)
         self.assertEqual(json.loads(out)["summary"]["surfaces_incomplete"], 1)
+
+    def test_findings_outrank_an_incomplete_surface(self):
+        (self.repo / "AGENTS.md").write_bytes(b"Visible\x00")
+        (self.repo / "CLAUDE.md").write_text(FLAGGED)
+        code, out, _ = run(str(self.repo), "--json")
+        self.assertEqual(code, gs.EXIT_FINDINGS)
+        self.assertEqual(json.loads(out)["summary"]["surfaces_incomplete"], 1)
+
+    def test_complete_clean_scan_exits_zero(self):
+        code, out, _ = run(str(self.repo), "--json")
+        self.assertEqual(code, gs.EXIT_CLEAN)
+        self.assertEqual(json.loads(out)["summary"]["surfaces_incomplete"], 0)
+
+    def test_inconclusive_text_report_still_says_why(self):
+        (self.repo / "AGENTS.md").write_bytes(b"Visible\x00")
+        code, out, _ = run(str(self.repo))
+        self.assertEqual(code, gs.EXIT_INCONCLUSIVE)
+        self.assertIn("1 surface(s) were skipped, truncated or not followed", out)
+
+
+class DirectoryInventoryTests(TreeCase):
+    def test_llms_txt_is_a_directory_surface(self):
+        (self.repo / "llms.txt").write_text(FLAGGED)
+        code, out, _ = run(str(self.repo), "--json")
+        result = json.loads(out)
+        self.assertEqual(code, gs.EXIT_FINDINGS)
+        self.assertIn("llms.txt", [Path(s["surface"]).name for s in result["surfaces"]])
+
+    def test_directory_names_cover_the_origin_probe_files(self):
+        probed = {path.rsplit("/", 1)[-1].lower() for path in gs.ORIGIN_PROBE_PATHS}
+        self.assertLessEqual(probed, gs.SURFACE_FILENAMES)
 
 
 class _ReadSpy:
