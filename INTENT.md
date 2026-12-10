@@ -1,6 +1,7 @@
 # INTENT
 
 Status: Authoritative for the GuideCheck standard.
+Project status: Active (repostatus.org), as of 2026-12-10.
 Scope: Standards-level strategy for this component. Portfolio-level strategy lives in the PAICE Foundation INTENT. Where this document and a higher-scope document disagree, the higher scope wins for portfolio questions and this document wins for standard-level questions.
 
 ## What this standard is
