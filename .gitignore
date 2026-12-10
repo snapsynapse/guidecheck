@@ -46,3 +46,10 @@ handoffs/
 
 /docs/profiles/
 /docs/deploy-manifest.json
+
+# --- baseline additions (automated audit 2026-12-10) ---
+.venv/
+venv/
+working/
+.playwright-mcp/
+.search-evidence-private/
