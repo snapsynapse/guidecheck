@@ -5,7 +5,7 @@ Status: planning notes for actions not yet executed and decisions not yet made.
 This roadmap is not normative. It records likely future work so unresolved
 items are visible without being treated as commitments.
 
-## Current work queue (reconciled 2026-11-08)
+## Current work queue (reconciled 2026-12-27)
 
 Current evidence and handoff disposition are recorded in the
 [maintenance receipt](docs/maintenance-evidence-2026-10-03.md) and
@@ -36,8 +36,7 @@ foundations are not implementation tasks to repeat.
   untracked like the first. The containment tranche, SEC-015, was pushed and
   deployed on 2026-11-12 (`1377fcc`): the hosted verifier stops awarding
   Level 4 and reports declared anchors as unverified (see the security
-  maintenance record). The rest of the second audit is not yet reconciled into
-  that record. SEC-003 has since closed (2026-12-04). This entry was added without
+  maintenance record). SEC-003 has since closed (2026-12-04). This entry was added without
   re-reconciling the rest of the queue below.
 - SEC-002 redirect-body containment was committed, pushed and verified live as
   `96c648e` on 2026-11-08, with regression coverage and an explicit transport-source
@@ -51,8 +50,10 @@ foundations are not implementation tasks to repeat.
   Possible follow-up: report `dns-failed` accurately on the function runtime.
 - The 2026-10-26 audit queue, SEC-001 to SEC-014, closed on 2026-12-04 and
   ships as release 2.1.0 (SEC-005, SEC-006 and SEC-013 closed for profile
-  2.0.0; legacy and 1.0.0 stay frozen). Not yet re-triaged against that
-  closure: the later 2026-11-11 and 2026-11-22 local audits. The README trial
+  2.0.0; legacy and 1.0.0 stay frozen). The later 2026-11-11 and 2026-11-22
+  local audits were re-triaged on 2026-12-04 and 2026-12-27; findings fixed
+  since 2.1.0 are listed in the security maintenance record and in the
+  changelog under Unreleased. The README trial
   is pinned to the `v2.1.0` tag (evidence recaptured 2026-12-04).
 - DNS parser policy remains a bounded compatibility decision behind the
   security-maintenance queue. The
@@ -513,8 +514,8 @@ withdrawn without a profile version change.
 ## Implementation work
 
 - Maintain the local-file reference verifier CLI for Levels 1 through 3 and
-  the hosted public-web verifier for Levels 1 through 4 on shared content and
-  provenance checks. Do not extend either verifier to Level 5 runtime
+  the hosted public-web verifier for Levels 1 through 3 on shared content
+  checks. Neither awards Level 4. Do not extend either verifier to Level 5 runtime
   conformance until the supporting fixtures exist.
 - Keep `scripts/eval_guidecheck.py` as a regression harness and reference map,
   not the verifier implementation.

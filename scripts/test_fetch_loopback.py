@@ -3,8 +3,9 @@
 
 Each test starts a TLS server on 127.0.0.1 with a temporary test CA, so the
 standard-library HTTPSConnection, SSL handshake and HTTPResponse parser run on
-real sockets. Only two seams are replaced: `_resolve` maps the test host to
-loopback, and the client trust store holds the temporary CA. Every other
+real sockets. Only three seams are replaced: `_resolve` maps the test host to
+loopback, the client trust store holds the temporary CA, and the allowed ports
+include the server's ephemeral one. Every other
 policy, limit and error path is the production code.
 
 Certificates are generated with the openssl CLI into a temporary directory
@@ -158,6 +159,8 @@ class LoopbackTransport(unittest.TestCase):
     def setUp(self):
         self.servers = []
         patches = [
+            # Test servers listen on ephemeral ports; production accepts 443.
+            mock.patch.object(gf, "ALLOWED_PORTS", range(1, 65536)),
             mock.patch.object(gf, "_resolve", self._resolve),
             mock.patch.object(gf.ssl, "create_default_context", lambda: self.client_ctx),
         ]
@@ -241,6 +244,18 @@ class LoopbackTransport(unittest.TestCase):
     def test_undeclared_body_over_limit_is_rejected(self):
         _, base = self.serve(send(b"HTTP/1.1 200 OK\r\n\r\n" + b"a" * (gf.MAX_BYTES + 1)))
         self.assertFetchError("too-large", base + "/")
+
+    def test_body_shorter_than_its_declared_length_is_rejected(self):
+        _, base = self.serve(send(b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\nten bytes."))
+        self.assertFetchError("read-failed", base + "/")
+
+    def test_interim_responses_and_headers_count_toward_the_budget(self):
+        interim = b"HTTP/1.1 100 Continue\r\n" + b"X-Pad: " + b"a" * 4000 + b"\r\n\r\n"
+        with mock.patch.object(gf, "MAX_BYTES", 4096), mock.patch.object(gf, "MAX_HEAD_BYTES", 16384):
+            _, base = self.serve(send(interim * 12 + b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok"))
+            self.assertFetchError("too-large", base + "/")
+            _, base = self.serve(send(interim * 2 + b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok"))
+            self.assertEqual(gf.safe_fetch(base + "/").body, b"ok")
 
     # Chunked framing and trailers ---------------------------------------------
 

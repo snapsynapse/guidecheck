@@ -42,6 +42,10 @@ def evaluate_local_file(
     anchor_paths = anchor_paths or {}
     anchor_texts = {channel: anchor_path.read_text(encoding="utf-8") for channel, anchor_path in anchor_paths.items()}
     selection = select_profile(data, required_profile_version, allow_draft=allow_draft)
+    if selection.corrected and "repository-file" in anchor_paths:
+        # The repository copy is compared by hash, so it is read without
+        # newline translation. Earlier policies keep their released behavior.
+        anchor_texts["repository-file"] = anchor_paths["repository-file"].read_bytes().decode("utf-8")
     evaluated_at = now or datetime.now(timezone.utc)
     if selection.restricted:
         # Only a caller that passed allow_draft reaches this branch.

@@ -10,7 +10,9 @@ controls described in docs/vercel-migration-handoff.md:
 - no cookies, authorization headers, or ambient credentials
 - DNS resolved before connecting; private and metadata targets rejected
 - resolved IP re-checked after every redirect
-- response size capped before and during buffering
+- port 443 only
+- response size capped before and during buffering, headers and interim
+  responses included; a body shorter than its Content-Length is rejected
 - connect, read, and total request deadlines enforced
 - redirects limited and recorded; a redirect to another host is rejected,
   except between a host and its www. form
@@ -24,6 +26,7 @@ from __future__ import annotations
 
 import http.client
 import hashlib
+import io
 import ipaddress
 import math
 import socket
@@ -36,6 +39,9 @@ from guidecheck_constants import HOSTED_USER_AGENT
 
 
 MAX_BYTES = 256 * 1024
+# Status lines, headers and interim responses allowed on top of the body.
+MAX_HEAD_BYTES = 64 * 1024
+ALLOWED_PORTS = (443,)
 CONNECT_TIMEOUT = 5.0
 READ_TIMEOUT = 8.0
 TOTAL_DEADLINE = 12.0
@@ -131,7 +137,9 @@ def _resolve(host: str, port: int) -> list[str]:
     """Resolve a host and reject it if any address is non-public."""
     try:
         infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
-    except socket.gaierror:
+    except (socket.gaierror, ValueError):
+        # ValueError: a label is empty, over 63 characters or not encodable,
+        # or the name contains a null character.
         raise FetchError("dns-failed", "the host could not be resolved")
     addrs = [info[4][0] for info in infos]
     if not addrs:
@@ -180,6 +188,57 @@ def _phase_timeout(sock, expires: float) -> None:
     setter = getattr(sock, "settimeout", None)
     if setter is not None:
         setter(min(CONNECT_TIMEOUT, _remaining(expires)))
+
+
+class _CountedReader(io.RawIOBase):
+    """Raw reader that stops once one response has sent more than its budget."""
+
+    def __init__(self, raw, budget: int) -> None:
+        self._raw = raw
+        self._left = budget
+
+    def readable(self) -> bool:
+        return True
+
+    def readinto(self, buffer):
+        count = self._raw.readinto(buffer)
+        if count:
+            self._left -= count
+            if self._left < 0:
+                raise FetchError("too-large", "the guide exceeds the size limit")
+        return count
+
+    def close(self) -> None:
+        if not self.closed:
+            self._raw.close()
+        super().close()
+
+
+class _CountedSocket:
+    """A TLS socket whose response stream is read against one byte budget.
+
+    http.client discards interim responses and parses headers before the body
+    cap applies, so the cap alone does not bound what a peer can send (SEC-058).
+    """
+
+    def __init__(self, sock, budget: int) -> None:
+        self._sock = sock
+        self._budget = budget
+
+    def __getattr__(self, name):
+        return getattr(self._sock, name)
+
+    def makefile(self, mode="rb", *args, **kwargs):
+        return io.BufferedReader(_CountedReader(self._sock.makefile("rb", buffering=0), self._budget))
+
+
+def _declared_length(value: str | None) -> int | None:
+    """The Content-Length value, or None when it is absent or not a number."""
+    digits = (value or "").strip()
+    if not digits.isascii() or not digits.isdigit():
+        return None
+    # Longer values exceed any cap and can be too long for int() to accept.
+    return int(digits) if len(digits) <= 18 else MAX_BYTES + 1
 
 
 def _request_headers(request_profile: str = "default", accept_override: str | None = None) -> dict[str, str]:
@@ -260,13 +319,23 @@ def _fetch_in_process(
     for _ in range(MAX_REDIRECTS + 1):
         _remaining(expires)
 
-        parts = urlsplit(current)
+        try:
+            parts = urlsplit(current)
+            host = parts.hostname
+        except ValueError:
+            raise FetchError("invalid-url", "the URL could not be read")
         if parts.scheme != "https":
             raise FetchError("scheme", "only https guide URLs are accepted")
-        host = parts.hostname
         if not host:
             raise FetchError("invalid-url", "the URL has no host")
-        port = parts.port or 443
+        try:
+            port = parts.port if parts.port is not None else 443
+        except ValueError:
+            raise FetchError("invalid-url", "the URL has an invalid port")
+        if port not in ALLOWED_PORTS:
+            # Any other port would let a caller probe services on a public
+            # host through the difference between connection errors (SEC-026).
+            raise FetchError("blocked-port", "only port 443 is accepted")
 
         if origin_host is None:
             origin_host = host
@@ -281,6 +350,8 @@ def _fetch_in_process(
         path = parts.path or "/"
         if parts.query:
             path = f"{path}?{parts.query}"
+        if not path.isascii():
+            raise FetchError("invalid-url", "the URL path must be ASCII; percent-encode other characters")
 
         try:
             tls = _open_tls(host, port, addrs[0], timeout=connect_budget)
@@ -292,7 +363,7 @@ def _fetch_in_process(
             raise FetchError("connect-failed", "the host could not be reached")
 
         conn = http.client.HTTPSConnection(host, port, timeout=READ_TIMEOUT)
-        conn.sock = tls
+        conn.sock = _CountedSocket(tls, MAX_BYTES + MAX_HEAD_BYTES)
         try:
             _phase_timeout(tls, expires)
             conn.request("GET", path, headers=_request_headers(request_profile, accept_override))
@@ -308,18 +379,29 @@ def _fetch_in_process(
                 response.close()
                 if not location:
                     raise FetchError("bad-redirect", "a redirect response had no target")
-                nxt = urljoin(current, location)
+                try:
+                    nxt = urljoin(current, location)
+                except ValueError:
+                    raise FetchError("bad-redirect", "a redirect response had an unreadable target")
                 redirects.append({"from": current, "to": nxt, "status": status})
                 current = nxt
                 continue
 
-            length = response.getheader("Content-Length")
-            if length and length.strip().isdigit() and int(length) > MAX_BYTES:
+            length = _declared_length(response.getheader("Content-Length"))
+            if length is not None and length > MAX_BYTES:
                 raise FetchError("too-large", "the guide exceeds the size limit")
             _phase_timeout(tls, expires)
             body = response.read(MAX_BYTES + 1)
             if len(body) > MAX_BYTES:
                 raise FetchError("too-large", "the guide exceeds the size limit")
+
+            if (
+                length is not None
+                and response.getheader("Transfer-Encoding") is None
+                and len(body) < length
+            ):
+                # http.client returns a short body without an error (SEC-059).
+                raise FetchError("read-failed", "the response could not be read")
 
             headers = {
                 key.lower(): value
@@ -338,7 +420,8 @@ def _fetch_in_process(
             raise
         except (socket.timeout, TimeoutError):
             raise FetchError("timeout", "the connection timed out")
-        except (OSError, http.client.HTTPException):
+        except (OSError, http.client.HTTPException, ValueError):
+            # ValueError: http.client cannot convert an overlong length.
             raise FetchError("read-failed", "the response could not be read")
         finally:
             try:

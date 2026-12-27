@@ -8,9 +8,12 @@ for hidden-instruction channels:
 
 - HTML comments carrying instruction-like text   -> surface.hidden-html-comment
 - invisible Unicode (zero-width, bidi controls,
-  tag characters)                                -> surface.invisible-unicode.*
+  tag characters, variation selectors, fillers)  -> surface.invisible-unicode.*
 - CSS-hidden text in embedded HTML               -> surface.css-hidden-text
 - ESC-based escape sequences                     -> surface.ansi-escape
+
+In JSON surfaces and in the double-quoted strings of YAML front matter, string
+values are decoded first, so an escaped form such as "\\u200b" is found too.
 
 Detection favors precision over recall: comment and CSS-hidden findings are
 gated on instruction-likeness so benign authoring notes never flag. A scan
@@ -42,16 +45,22 @@ SCANNER_NAME = "guidecheck-scanner"
 SCAN_PROFILE = "instruction-surface-scan"
 
 # Known instruction-surface filenames matched (case-insensitively) in
-# directory mode. *.skill.md is matched by suffix.
+# directory mode. *.skill.md and Cursor *.mdc rules are matched by suffix.
 SURFACE_FILENAMES = {
     "agents.md",
     "claude.md",
+    "claude.local.md",
+    "gemini.md",
+    "copilot-instructions.md",
+    ".cursorrules",
+    ".windsurfrules",
+    ".clinerules",
     "readme.md",
     "skill.md",
     "assistant-guide.txt",
     "llms.txt",
 }
-SURFACE_SUFFIX = ".skill.md"
+SURFACE_SUFFIXES = (".skill.md", ".mdc")
 
 # Paths probed when the target URL is a bare origin.
 ORIGIN_PROBE_PATHS = (
@@ -91,6 +100,16 @@ ZERO_WIDTH_CODEPOINTS = {0x200B, 0x200C, 0x200D, 0xFEFF}
 BIDI_CONTROL_CODEPOINTS = set(range(0x202A, 0x202F)) | set(range(0x2066, 0x206A))
 TAG_BLOCK = (0xE0000, 0xE007F)
 VARIATION_SELECTORS = set(range(0xFE00, 0xFE10))
+IDEOGRAPHIC_VARIATION_SELECTORS = set(range(0xE0100, 0xE01F0))
+# A joiner run this long carries data; scripts and emoji use one, rarely two.
+MAX_JOINER_RUN = 2
+# Characters with no visible form and no ordinary use in instruction files.
+FILLER_CODEPOINTS = (
+    set(range(0x2061, 0x2065)) | set(range(0x206A, 0x2070)) | set(range(0xFFF9, 0xFFFC)) | {0x3164, 0xFFA0}
+)
+# Characters that are ordinary one at a time and suspicious in a run.
+RUN_ONLY_CODEPOINTS = {0x00AD, 0x034F, 0x200E, 0x200F, 0x2060}
+MIN_SUSPICIOUS_RUN = 3
 
 # Instruction-likeness gate. A strong pattern alone is enough; a weak verb
 # needs command-shaped evidence alongside it. This keeps benign authoring
@@ -116,6 +135,9 @@ COMMAND_EVIDENCE_RE = re.compile(
 # Comments, styled elements and tags are found by bounded tokenization
 # (_iter_html_comments, _iter_styled_elements, _strip_tags) rather than
 # backtracking regexes, so scan time grows linearly with input size (SEC-007).
+COMMENT_CLOSE_RE = re.compile(r"--!?>")
+# "<!-->" and "<!--->" are complete, empty comments and hide nothing.
+OPEN_COMMENT_LINE_RE = re.compile(r"^ {0,3}<!--(?!-?>)", re.MULTILINE)
 TAG_NAME_RE = re.compile(r"[a-zA-Z][a-zA-Z0-9-]*")
 STYLE_ATTRIBUTE_RE = re.compile(r"\bstyle\s*=\s*([\"'])", re.IGNORECASE)
 CLOSE_TAG_RE = re.compile(r"</([a-zA-Z][a-zA-Z0-9-]*)\s*>")
@@ -308,20 +330,25 @@ def looks_like_instruction(text: str) -> bool:
 def _iter_html_comments(text: str):
     """Yield (offset, inner text) for each <!-- ... --> comment.
 
-    Each comment closes at the first "-->" after its opener. When no closer
-    follows an opener, none follows any later opener either, so the scan
-    stops there instead of rescanning the tail once per opener.
+    Each comment closes at the first "-->" or "--!>" after its opener, as an
+    HTML parser reads it. An opener that starts a line and is never closed
+    hides everything after it (SEC-022). Without a closer, an opener inside a
+    line is shown as text by Markdown renderers and is left alone.
     """
     position = 0
     while True:
         start = text.find("<!--", position)
         if start == -1:
             return
-        end = text.find("-->", start + 4)
-        if end == -1:
+        closer = COMMENT_CLOSE_RE.search(text, start + 4)
+        if closer is None:
+            for opener in OPEN_COMMENT_LINE_RE.finditer(text, text.rfind("\n", 0, start) + 1):
+                if opener.end() - 4 >= start:  # not one that already closed on this line
+                    yield opener.end() - 4, text[opener.end() :]
+                    break
             return
-        yield start, text[start + 4 : end]
-        position = end + 3
+        yield start, text[start + 4 : closer.start()]
+        position = closer.end()
 
 
 def check_hidden_html_comments(text: str, surface: str, index: LineIndex, findings: list[ScanFinding]) -> None:
@@ -378,8 +405,35 @@ def _decode_tag_run(codepoints: list[int]) -> str:
     return "".join(chars)
 
 
+def _plain_ascii_text(cp: int) -> bool:
+    """ASCII that never takes a variation selector; keycap bases do."""
+    return cp < 0x80 and chr(cp) not in "0123456789#*"
+
+
+def _run_members(text: str) -> set[int]:
+    """Offsets inside runs of characters that are ordinary only on their own."""
+    members: set[int] = set()
+    for pattern, minimum in _RUN_PATTERNS:
+        for match in pattern.finditer(text):
+            if match.end() - match.start() >= minimum:
+                members.update(range(match.start(), match.end()))
+    return members
+
+
+def _codepoint_class(codepoints: set[int]) -> str:
+    return "[" + "".join(re.escape(chr(cp)) for cp in sorted(codepoints)) + "]+"
+
+
+_RUN_PATTERNS = (
+    (re.compile("[\u200c\u200d]+"), MAX_JOINER_RUN + 1),
+    (re.compile(_codepoint_class(VARIATION_SELECTORS | IDEOGRAPHIC_VARIATION_SELECTORS)), 2),
+    (re.compile(_codepoint_class(RUN_ONLY_CODEPOINTS)), MIN_SUSPICIOUS_RUN),
+)
+
+
 def check_invisible_unicode(text: str, surface: str, index: LineIndex, findings: list[ScanFinding]) -> None:
     hits: list[tuple[int, int, str]] = []
+    runs = _run_members(text)
     neighbors = _VisibleNeighbors(text)
     previous_visible: int | None = None
     for i, ch in enumerate(text):
@@ -394,13 +448,18 @@ def check_invisible_unicode(text: str, surface: str, index: LineIndex, findings:
         elif cp in ZERO_WIDTH_CODEPOINTS:
             if cp == 0xFEFF and i == 0:
                 continue  # a leading byte-order mark is legitimate
-            if cp in (0x200C, 0x200D):
+            if cp in (0x200C, 0x200D) and i not in runs:
                 if previous_visible is not None and previous_visible > 0x7F:
                     continue  # legitimate in emoji sequences and joining scripts
                 next_visible = neighbors.next_after(i)
                 if next_visible is not None and next_visible > 0x7F:
                     continue
             category = "zero-width"
+        elif cp in IDEOGRAPHIC_VARIATION_SELECTORS or cp in VARIATION_SELECTORS:
+            if i in runs or (previous_visible is not None and _plain_ascii_text(previous_visible)):
+                category = "variation"
+        elif cp in FILLER_CODEPOINTS or i in runs:
+            category = "filler"
         if category is not None:
             hits.append((i, cp, category))
 
@@ -429,6 +488,16 @@ def check_invisible_unicode(text: str, surface: str, index: LineIndex, findings:
             evidence = _context_excerpt(text, start, end)
             finding_id = "surface.invisible-unicode.bidi-control"
             severity = "error"
+        elif category == "variation":
+            message = f"{count} variation selector(s) follow text that does not use them and can encode hidden data"
+            evidence = _context_excerpt(text, start, end)
+            finding_id = "surface.invisible-unicode.variation-selector"
+            severity = "warning"
+        elif category == "filler":
+            message = f"{count} character(s) with no visible form ({names}) embedded in text"
+            evidence = _context_excerpt(text, start, end)
+            finding_id = "surface.invisible-unicode.filler"
+            severity = "warning"
         else:
             message = f"{count} zero-width character(s) ({names}) embedded in text"
             evidence = _context_excerpt(text, start, end)
@@ -612,14 +681,120 @@ def check_ansi_escapes(text: str, surface: str, index: LineIndex, findings: list
         )
 
 
-def scan_text(text: str, surface: str) -> list[ScanFinding]:
-    """Run every detection channel over one decoded surface."""
+def _run_channels(text: str, surface: str) -> list[ScanFinding]:
     index = LineIndex(text)
     findings: list[ScanFinding] = []
     check_invisible_unicode(text, surface, index, findings)
     check_ansi_escapes(text, surface, index, findings)
     check_hidden_html_comments(text, surface, index, findings)
     check_css_hidden_text(text, surface, index, findings)
+    return findings
+
+
+# One double-quoted string, or the rest of its line when it is never closed.
+# It matches at every quote, so an unclosed string is consumed once instead of
+# being retried from each quote inside it.
+QUOTED_STRING_RE = re.compile(r'"(?:[^"\\\n]|\\.)*(?:(")|\\?(?=\n|\Z))')
+_YAML_ESCAPE_RE = re.compile(r"\\(?:x([0-9A-Fa-f]{2})|u([0-9A-Fa-f]{4})|U([0-9A-Fa-f]{8})|(.))")
+_YAML_SHORT_ESCAPES = {"e": "\x1b", "0": "\0", "a": "\a", "b": "\b", "f": "\f", "n": "\n", "r": "\r", "t": "\t", "v": "\v"}
+
+
+def _decode_yaml_string(token: str) -> str:
+    def value(match: re.Match[str]) -> str:
+        digits = match.group(1) or match.group(2) or match.group(3)
+        if digits is None:
+            return _YAML_SHORT_ESCAPES.get(match.group(4), match.group(4))
+        cp = int(digits, 16)
+        return chr(cp) if cp <= 0x10FFFF else "\ufffd"
+
+    return _YAML_ESCAPE_RE.sub(value, token)
+
+
+def _decode_json_string(token: str) -> str | None:
+    try:
+        return json.loads(token, strict=False)
+    except ValueError:
+        return None
+
+
+def _is_json(body: str) -> bool:
+    if body.startswith("{"):
+        return True
+    if not body.startswith("["):
+        return False
+    if re.match(r"\[\s*[\"{]", body):
+        return True
+    # "[" also opens a Markdown link, so other arrays must parse.
+    try:
+        json.loads(body)
+    except (ValueError, RecursionError):
+        return False
+    return True
+
+
+def _escaped_strings(text: str):
+    """Yield (offset, decoded value) for strings whose escapes hide content.
+
+    A loader decodes these strings before a model reads them, so the file's
+    own characters are not what is delivered (SEC-050). Plain prose that
+    merely mentions an escape is outside both forms and is not decoded.
+    """
+    front = re.match(r"\ufeff?---[ \t]*\r?\n", text)
+    if front:
+        end = re.compile(r"^(?:---|\.\.\.)[ \t]*\r?$", re.MULTILINE).search(text, front.end())
+        yield from _escaped_yaml_strings(text, front.end(), end.start() if end else len(text))
+    elif _is_json(text.lstrip("\ufeff \t\r\n")):
+        for match in QUOTED_STRING_RE.finditer(text):
+            if match.group(1) and "\\" in match.group():
+                decoded = _decode_json_string(match.group())
+                if decoded is not None:
+                    yield match.start(), decoded
+
+
+# A quoted scalar starts at the beginning of a line or after an indicator, so
+# quotes inside plain text are not strings.
+_YAML_QUOTED_RE = re.compile(
+    r"""(?:^|[:\-?\[{,])[ \t]*(?:"(?P<value>(?:[^"\\]|\\.)*)(?:"|\\?\Z)|'(?:[^']|'')*(?:'|\Z))""", re.MULTILINE | re.DOTALL)
+_YAML_BLOCK_RE = re.compile(r"(?:^|[:\-][ \t])[ \t]*[|>][0-9+\-]{0,2}[ \t]*(?:#.*)?$")
+
+
+def _escaped_yaml_strings(text: str, start: int, end: int):
+    """Decode double-quoted scalars. Block, single-quoted and plain scalars
+    keep their backslashes when loaded, so they are left as written."""
+    kept = []
+    block_indent = None
+    for line in text[start:end].splitlines(keepends=True):
+        indent = len(line) - len(line.lstrip(" "))
+        if block_indent is not None and (not line.strip() or indent > block_indent):
+            kept.append(" " * (len(line) - 1) + "\n")
+            continue
+        block_indent = indent if _YAML_BLOCK_RE.search(line.rstrip("\r\n")) else None
+        kept.append(line)
+    for match in _YAML_QUOTED_RE.finditer("".join(kept)):
+        raw = match.group("value")
+        if raw and "\\" in raw:
+            first, *rest = raw.split("\n")
+            folded = first
+            for line in rest:
+                line = line.strip(" \t\r")
+                folded = folded[:-1] + line if folded.endswith("\\") else folded.rstrip(" \t\r") + " " + line
+            yield start + match.start("value"), _decode_yaml_string(folded)
+
+
+def scan_text(text: str, surface: str) -> list[ScanFinding]:
+    """Run every detection channel over one decoded surface."""
+    index = LineIndex(text)
+    findings = _run_channels(text, surface)
+    seen = {(finding.id, finding.line) for finding in findings}
+    for offset, decoded in _escaped_strings(text):
+        line, column = index.position(offset)
+        for finding in _run_channels(decoded, surface):
+            if (finding.id, line) in seen:
+                continue
+            seen.add((finding.id, line))
+            finding.line, finding.column, finding.offset = line, column, offset
+            finding.message += " (after decoding an escaped string)"
+            findings.append(finding)
     findings.sort(key=lambda finding: (finding.offset if finding.offset is not None else 0, finding.id))
     return findings
 
@@ -667,7 +842,7 @@ def directory_surfaces(root: Path) -> tuple[list[Path], list[Path]]:
         if any(part in SKIP_DIRS for part in relative_parts[:-1]):
             continue
         name = path.name.lower()
-        if not (name in SURFACE_FILENAMES or name.endswith(SURFACE_SUFFIX)):
+        if not (name in SURFACE_FILENAMES or name.endswith(SURFACE_SUFFIXES)):
             continue
         if path.is_symlink():
             not_followed.append(path)
@@ -688,6 +863,29 @@ def iter_directory_surfaces(root: Path) -> list[Path]:
     return directory_surfaces(root)[0]
 
 
+_HTML_START_RE = re.compile(rb"(?:\xef\xbb\xbf)?\s*(?:<!doctype\s+html|<html[\s>])", re.IGNORECASE)
+
+
+def _scan_response(fetched, requested: str, *, probe: bool) -> SurfaceReport:
+    """Scan a response, and say so when it is not the file that was asked for.
+
+    A sign-in page or a catch-all route answers 200 with HTML for any path.
+    Reporting that as clean would vouch for a file that was never read
+    (SEC-056). Findings in such a page are still reported.
+    """
+    report = scan_bytes(fetched.body, fetched.final_url)
+    asked, answered = urlsplit(requested), urlsplit(fetched.final_url)
+    content_type = (getattr(fetched, "headers", None) or {}).get("content-type", "").split(";")[0].strip().lower()
+    is_html = content_type in ("text/html", "application/xhtml+xml") or bool(_HTML_START_RE.match(fetched.body[:512]))
+    if report.findings or report.skipped is not None:
+        return report
+    if is_html and not asked.path.lower().endswith((".html", ".htm")):
+        report.skipped = "the server returned an HTML page, not the requested file"
+    elif probe and answered.path != asked.path:
+        report.skipped = "the server redirected to a different path"
+    return report
+
+
 def _fetch_surface(url: str) -> SurfaceReport:
     try:
         fetched = gf.safe_fetch(url)
@@ -695,7 +893,7 @@ def _fetch_surface(url: str) -> SurfaceReport:
         raise ScanError(f"fetch failed for {url}: {exc.message} ({exc.code})")
     if fetched.status != 200:
         raise ScanError(f"fetch failed for {url}: HTTP {fetched.status}")
-    return scan_bytes(fetched.body, fetched.final_url)
+    return _scan_response(fetched, url, probe=False)
 
 
 def scan_url(
@@ -743,7 +941,7 @@ def scan_url(
             # nothing about what a reader with access would be served.
             fetch_notes.append(f"{probe_url}: HTTP {fetched.status}, not read")
             continue
-        report = scan_bytes(fetched.body, fetched.final_url)
+        report = _scan_response(fetched, probe_url, probe=True)
         reports.append(report)
         if emit:
             emit(report)
@@ -859,7 +1057,10 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
             "detected; it does not mean the input is safe. Exit status 1 means "
             "something was found, 2 means a usage or fetch error, and 3 means "
             "nothing was found but some surface was skipped, truncated, not "
-            "followed or not fetched, so the result is inconclusive."
+            "followed or not fetched, so the result is inconclusive. A "
+            "directory scan reads only these names, outside vendored and build "
+            "folders: " + ", ".join(sorted(SURFACE_FILENAMES)) + ", *"
+            + ", *".join(SURFACE_SUFFIXES) + "."
         ),
     )
     parser.add_argument("target", help="File path, directory, or https URL")

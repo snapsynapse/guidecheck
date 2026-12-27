@@ -4,7 +4,47 @@ All notable changes to GuideCheck's Human-Verifiable Assistant Guide profile and
 
 ## [Unreleased]
 
+### Security
+
+- The 2.0.0 evaluator is held more closely to its profile text. A 2.0.0 guide
+  that relied on one of these gaps now scores lower. Legacy and 1.0.0 results
+  are unchanged.
+  - Commands are analysed after shell quoting, prefixes and interpreter options
+    are resolved. An unquoted `&` (including `&>`, which `/bin/sh` reads as a
+    background operator), `?`, bracket and brace globs in destructive actions,
+    more filesystem programs with a missing or blank `cwd`, and any `*` in
+    `egress` are reported. `$'...'` and `$"..."` leave the target unresolved.
+  - Interpreter options that can load code, assignments such as `BASH_ENV=` or
+    `LD_PRELOAD=`, and known wrappers leave the target unresolved. More
+    interpreters are recognized. These are lists by name and are not complete.
+  - A numbered or joined near-miss of an action fence, a worded one above
+    action fields, and a labelled command outside an exact block raise
+    `action-block.malformed`. Approval placeholders such as `{command}` do not.
+  - Deprecated guides raise `metadata.status.deprecated`; absolute safety claims
+    raise `content.safety-overclaim`; `sudo` without a target program raises
+    `command.sudo-unqualified`.
+  - Blank or malformed manifest hashes and byte counts, and metadata URLs with
+    user information or an invalid host or port, are errors. In local
+    evaluation, a metadata URL that cannot be parsed is now a finding instead of
+    a failed evaluation.
+  - A guide over 8192 bytes is not scanned past the Level 1 checks.
+  - Guide text quoted in a report is bounded and printable, and the compact
+    report omits build metadata from the declared version.
+- Fetches use port 443 only (`blocked-port`), count headers and interim
+  responses against the byte budget, and reject a body shorter than its
+  `Content-Length`. Malformed lengths, redirect targets and host names, and URL
+  paths that are not ASCII, end in a fetch error instead of an exception.
+- `guidecheck scan` reports variation selectors, invisible fillers, long joiner
+  runs and comments that are never closed; decodes escaped strings in JSON and
+  YAML front matter; and reads `GEMINI.md`, `CLAUDE.local.md`,
+  `copilot-instructions.md`, `.cursorrules`, `.windsurfrules`, `.clinerules` and
+  `*.mdc` in directory mode. An HTML page served in place of the requested file
+  makes a scan with no findings inconclusive (exit 3).
+
 ### Changed
+
+- GuideCheck is owned by Snap Synapse, which holds its copyright. License terms
+  are unchanged.
 
 - Scanner URL mode on a bare origin: a probed path that fails to fetch, or
   that answers with a status other than 200, 404 or 410, now counts in

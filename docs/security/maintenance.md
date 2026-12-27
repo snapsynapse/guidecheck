@@ -1,7 +1,7 @@
 # Security maintenance
 
 Scope: GuideCheck repository security remediation and its remaining work queue.
-Updated: 2026-12-04, America/Denver.
+Updated: 2026-12-27, America/Denver.
 
 ## Baseline and delivery state
 
@@ -39,8 +39,8 @@ without rewriting that audit.
   remain in `out/security-followup-2026-10-26/fetch-probe.json`.
 - A second local audit, dated 2026-11-11, is untracked at
   `docs/security/audits/audit-2026-11-11.md`. This record tracks SEC-015 from
-  it, below. Reconciling the rest of that audit into this record is a separate
-  decision.
+  it, below. The findings from it and from the 2026-11-22 audit that were fixed
+  on 2026-12-27 are recorded under "Later audit findings fixed on 2026-12-27".
 - As of 2026-11-08, GitHub has no open issues or PRs and thirteen open
   code-scanning alerts. Those alerts are separate from the audit findings.
   Successful CodeQL/Scorecard runs do not close either inventory.
@@ -221,8 +221,8 @@ path and the worker; locally both report `dns-failed`. The fetch fails closed.
 ## SEC-014 closure
 
 Status: closed on 2026-12-04. No new release control was needed: the guard
-added on `main` in `80f0440` (2026-11-22, after `v2.0.0`, so first exercised
-by the next release tag) already meets the remediation. `scripts/check_release_ref.py` runs as the first check in the
+added on `main` in `80f0440` (2026-11-22, after `v2.0.0`, first exercised
+by the `v2.1.0` tag) already meets the remediation. `scripts/check_release_ref.py` runs as the first check in the
 release workflow's read-only `build` job, before `make test`, the archive builds
 and any signing. It refuses the tag unless the name is exactly
 `v<major>.<minor>.<patch>` (no missing `v`, pre-release or build suffix), equals
@@ -247,8 +247,7 @@ and credential scoping cover that actor.
 
 ## SEC-007 closure
 
-Status: fixed on `main` on 2026-12-04; scanner users receive it with the next
-release. The scanner's HTML comment, styled-element and tag-stripping paths
+Status: fixed on `main` on 2026-12-04 and released in 2.1.0. The scanner's HTML comment, styled-element and tag-stripping paths
 now use bounded tokenizers, and the zero-width joiner check finds visible
 neighbors in one forward pass, so scan time grows linearly with input size.
 Before the change, inputs of a few kilobytes could hold a scan for minutes.
@@ -267,8 +266,7 @@ does not depend on it.
 
 ## SEC-008, SEC-009 and SEC-010 closure
 
-Status: fixed on `main` on 2026-12-04; scanner users receive it with the next
-release. Earlier scanner hardening already read local files only up to the
+Status: fixed on `main` on 2026-12-04 and released in 2.1.0. Earlier scanner hardening already read local files only up to the
 2 MiB limit plus one byte, marked truncated and NUL-skipped surfaces in the
 report, and counted them in `summary.surfaces_incomplete`, but the exit code
 still reported success. Sam chose a distinct status on 2026-12-04: the
@@ -370,6 +368,47 @@ metadata warnings, is unchanged. Tests in `test_fetch_safety.py`,
 `www.`, shared-suffix and IP-literal cases; per-hop IP and DNS re-checks are
 still exercised through the `www.` exception.
 
+## Later audit findings fixed on 2026-12-27
+
+At Sam's direction on 2026-12-27. These come from the 2026-11-11 and 2026-11-22
+audits and are not in release 2.1.0. As with SEC-005, the 2.0.0 evaluator is
+brought in line with the 2.0.0 text; legacy and 1.0.0 evaluation is unchanged,
+and a 2.0.0 guide that relied on one of these gaps now scores lower.
+
+- SEC-016, SEC-019, SEC-021: command checks read the command after shell quoting
+  and prefixes are resolved. Quoted or escaped programs, a background `&`
+  (including `&>`), `?`, bracket and brace globs, more filesystem programs with a
+  missing or blank `cwd`, and mid-name or empty `egress` values are reported. An interpreter option outside a known set, an assignment
+  that can load code and a known wrapper leave the target unresolved. The
+  assignment, wrapper, interpreter and filesystem checks work by name and cannot
+  be complete.
+- SEC-018, SEC-047: a 2.0.0 guide over 8192 bytes gets the size finding and the
+  Level 1 checks only, and negations are located once per passage.
+- SEC-020: a negation before a colon suppresses a finding only when it opens the
+  clause.
+- SEC-026, SEC-058, SEC-059: fetches use port 443 only, count headers and interim
+  responses against one byte budget, and reject a body shorter than its
+  `Content-Length`. Error codes for connection failures are unchanged.
+- SEC-029, SEC-050: the scanner reports variation selectors, fillers and long
+  joiner runs, decodes strings in JSON and YAML front matter, reads more
+  instruction file names in directory mode and lists those names in its help.
+- SEC-041: numbered or joined near-misses of a fence, worded ones above action
+  fields, and labelled commands outside an exact action block are blocking.
+- SEC-043, SEC-044, SEC-048, SEC-049: deprecated status is reported with its
+  replacement; a blank or malformed manifest hash or byte count is blocking;
+  guide text in the report is bounded and printable; metadata URLs reject user
+  information, whitespace, backslashes and invalid ports or hostnames, and in
+  local evaluation one that cannot be parsed is a finding instead of a failure.
+  The hosted verifier can still refuse such a guide without a report.
+- SEC-056: an HTML page served in place of the requested file, or a probe that
+  ends at another path, makes a scan with no findings inconclusive.
+
+An independent review of the change on the same day found further bypasses and
+ordinary guides that were wrongly blocked. Its examples are now tests.
+`scripts/test_corrected_audit_regressions.py`, `test_scanner_channels.py`,
+`test_fetch_replay.py` and `test_fetch_loopback.py` cover each case, with
+ordinary inputs that must stay accepted.
+
 ## Remediation queue state
 
 Every finding from the 2026-10-26 audit, SEC-001 to SEC-014, is now closed or,
@@ -389,8 +428,9 @@ append-only evidence, and guide-entry binding before that channel can qualify.
 ## Queue ownership and authority
 
 The processed 2026-10-26 security handoff is replaced by this durable record and
-the current roadmap. The unrelated 2026-10-23 sponsors handoff remains pending
-and unchanged; owning-entity wording still needs Sam's decision.
+the current roadmap. The unrelated 2026-10-23 sponsors handoff landed on
+2026-11-24 (`a632505`). Sam settled the owning entity on 2026-12-27: Snap
+Synapse owns GuideCheck and holds its copyright.
 
 SEC-002 delivery and later SEC-003 proof/candidate work are separate tranches.
 Sam authorized the reviewed candidate and private extraction, status reconciliation,

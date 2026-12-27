@@ -39,6 +39,7 @@ _MESSAGES = {
     'scheme': 'only https guide URLs are accepted',
     'invalid-url': 'the URL is invalid',
     'dns-failed': 'the host could not be resolved',
+    'blocked-port': 'only port 443 is accepted',
     'blocked-target': 'the host resolves to a non-public address',
     'cross-host-redirect': 'the URL redirected to a different host',
     'tls': 'the TLS certificate could not be verified',

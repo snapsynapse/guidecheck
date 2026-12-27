@@ -68,6 +68,8 @@ Canonical site: https://guidecheck.org/ · Verifier: https://guidecheck.org/veri
     plus internal-consistency checks on Level 4 sidecar manifests/anchors).
   - `guidecheck_scan.py` / `guidecheck_cli.py` — instruction-surface scanner
     (`guidecheck scan <url-or-file-or-dir>`), added in 0.7.x.
+    `test_scanner_channels.py` covers detection, `test_scanner_hardening.py`
+    how untrusted input is read and printed.
   - `guidecheck_fetch.py`, `guidecheck_hosted_anchors.py` — fetch/anchor
     support for hosted verifier checks.
   - `guidecheck_constants.py` — single source of truth for the version

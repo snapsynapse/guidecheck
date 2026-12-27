@@ -43,9 +43,10 @@ class CallerNoteTests(unittest.TestCase):
         # A clean Level 3 guide under the current profile.
         cls.modern_level3 = scratch / "modern-level-3.txt"
         cls.modern_level3.write_text(modern)
-        # The same guide with its action fences made unrecognizable and the
-        # invocation heading renamed, so no Level 3 check is triggered.
-        lowered = modern.replace("[action]", "[action 2]").replace("[/action]", "[/action 2]")
+        # The same guide with its action blocks removed and the invocation
+        # heading renamed, so no Level 3 check is triggered.
+        lowered = re.sub(r"^\[action\]\n.*?^\[/action\]\n", "", modern, flags=re.M | re.S)
+        assert lowered != modern and "[action]" not in lowered
         lowered = lowered.replace("Assistant invocation prompt", "Assistant prompt")
         cls.modern_level2 = scratch / "modern-level-2.txt"
         cls.modern_level2.write_text(lowered)
@@ -138,8 +139,8 @@ class EvaluatorFaultTests(unittest.TestCase):
     def test_malformed_url_field_ends_in_one_line_and_no_report(self):
         with tempfile.TemporaryDirectory(prefix="guidecheck-evaluator-fault-") as scratch:
             guide = Path(scratch) / "guide.txt"
-            guide.write_text(re.sub(r"^canonical-url:.*$", "canonical-url: https://[", MODERN.read_text(), flags=re.M))
-            for flags in ((), ("--require-profile-version", "2.0.0", "--level", "3"), ("--format", "text")):
+            guide.write_text(re.sub(r"^canonical-url:.*$", "canonical-url: https://[", LEGACY.read_text(), flags=re.M))
+            for flags in ((), ("--level", "3"), ("--format", "text")):
                 with self.subTest(flags=flags):
                     result = run(str(guide), *flags)
                     self.assertEqual(result.returncode, 1)
@@ -148,6 +149,16 @@ class EvaluatorFaultTests(unittest.TestCase):
                         result.stderr,
                         "guidecheck_verify: evaluation-failed: the guide could not be evaluated\n",
                     )
+
+    def test_a_modern_guide_with_a_malformed_url_gets_a_finding(self):
+        with tempfile.TemporaryDirectory(prefix="guidecheck-evaluator-fault-") as scratch:
+            guide = Path(scratch) / "guide.txt"
+            for value in ("https://[", "https://[bad", "https://exa]mple"):
+                with self.subTest(value=value):
+                    guide.write_text(re.sub(r"^canonical-url:.*$", "canonical-url: " + value, MODERN.read_text(), flags=re.M))
+                    report = json.loads(run(str(guide)).stdout)
+                    self.assertIn("metadata.url.invalid", {item["id"] for item in report["findings"]})
+                    self.assertLess(report["guide"]["achieved_level"], 3)
 
 
 class ContractLevelFourGateTests(unittest.TestCase):
