@@ -36,11 +36,11 @@ def blocking(report: dict) -> set[str]:
 
 
 class FirstGuideTests(unittest.TestCase):
-    def test_step_1_reaches_level_2_without_blocking_findings(self):
+    def test_step_1_reaches_level_2_and_is_blocked_only_by_the_level(self):
         code, report = verify("step-1.txt")
         self.assertEqual(code, 1)
         self.assertEqual(report["guide"]["achieved_level"], 2)
-        self.assertEqual(blocking(report), set())
+        self.assertEqual(blocking(report), {"gate.level-not-met"})
 
     def test_step_2_is_blocked_only_by_the_missing_classification(self):
         code, report = verify("step-2.txt")

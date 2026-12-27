@@ -31,6 +31,7 @@ WARNING = ROOT / "fixtures" / "valid" / "registry-url-mismatch" / "guide.txt"
 WARNING_MANIFEST = ROOT / "fixtures" / "valid" / "registry-url-mismatch" / "manifest.txt"
 WARNING_ANCHOR = ROOT / "fixtures" / "valid" / "registry-url-mismatch" / "anchors" / "package-registry.txt"
 INVALID = ROOT / "fixtures" / "invalid" / "missing-verification" / "guide.txt"
+OLDER = ("--require-profile-version", "0.2.0")
 PASSED = 0
 FAILED = 0
 
@@ -86,8 +87,8 @@ def normalized_report(report: dict) -> dict:
 
 
 def test_accepted_and_report_compatibility() -> None:
-    legacy = run(str(VALID))
-    selected = run(str(VALID), "--contract", "posix-json-v1")
+    legacy = run(str(VALID), *OLDER)
+    selected = run(str(VALID), *OLDER, "--contract", "posix-json-v1")
     output = parse_terminal("accepted", selected)
     check("accepted exit", selected.returncode == 0, selected.stderr)
     if output is None:
@@ -117,7 +118,7 @@ def test_selected_profile_report_compatibility() -> None:
 
 
 def test_dispatcher_reaches_contract() -> None:
-    result = run(str(VALID), "--contract", "posix-json-v1", dispatcher=True)
+    result = run(str(VALID), *OLDER, "--contract", "posix-json-v1", dispatcher=True)
     output = parse_terminal("dispatcher", result)
     check("dispatcher accepted", output is not None and output["gate"]["status"] == "accepted")
 
@@ -125,9 +126,14 @@ def test_dispatcher_reaches_contract() -> None:
 def test_gate_mappings() -> None:
     cases = [
         ("blocking", (str(INVALID), "--contract", "posix-json-v1"), 2, "rejected", 1),
-        ("lower-level", (str(VALID_LEVEL2), "--level", "3", "--contract", "posix-json-v1"), 2, "rejected", 1),
-        ("level4-cap", (str(VALID), "--level", "4", "--contract", "posix-json-v1"), 3, "inconclusive", 1),
+        ("lower-level", (str(VALID_LEVEL2), "--allow-legacy", "--level", "3", "--contract", "posix-json-v1"), 2, "rejected", 1),
+        ("level4-cap", (str(VALID), *OLDER, "--level", "4", "--contract", "posix-json-v1"), 3, "inconclusive", 1),
         ("level4-blocking", (str(INVALID), "--level", "4", "--contract", "posix-json-v1"), 2, "rejected", 1),
+        ("superseded-profile", (str(VALID), "--contract", "posix-json-v1"), 2, "rejected", 1),
+        ("superseded-profile-level4", (str(VALID), "--level", "4", "--contract", "posix-json-v1"), 2, "rejected", 1),
+        ("unmet-default-level", (str(ROOT / "examples" / "first-guide" / "step-1.txt"), "--contract", "posix-json-v1"), 2, "rejected", 1),
+        ("allow-legacy", (str(VALID), "--allow-legacy", "--contract", "posix-json-v1"), 0, "accepted", 0),
+        ("allow-legacy-level4", (str(VALID), "--allow-legacy", "--level", "4", "--contract", "posix-json-v1"), 3, "inconclusive", 1),
         ("warning-policy", (str(WARNING), "--manifest", str(WARNING_MANIFEST), "--anchor", f"package-registry={WARNING_ANCHOR}", "--fail-on-warning", "--contract", "posix-json-v1"), 2, "rejected", 1),
     ]
     for label, args, expected_exit, expected_gate, legacy_exit in cases:
@@ -245,7 +251,7 @@ def test_contract_invocation_errors() -> None:
         if output is not None:
             check(f"{label} failed", output["operational"]["status"] == "failed")
 
-    redundant_json = run(str(VALID), "--json", "--contract", "posix-json-v1")
+    redundant_json = run(str(VALID), *OLDER, "--json", "--contract", "posix-json-v1")
     redundant_output = parse_terminal("redundant-json", redundant_json)
     check("redundant json accepted", redundant_json.returncode == 0)
     check(

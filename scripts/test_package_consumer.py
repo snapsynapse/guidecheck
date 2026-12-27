@@ -66,11 +66,16 @@ def main():
                 text = (ROOT / "fixtures/profiles/2.0.0/corrected-safe-negation/guide.txt").read_text()
                 text = re.sub(r"(?m)^manifest-url: .*\n", "", text)
             guide.write_text(text)
-            report = json.loads(run(invoke + ["verify", str(guide)], temp, env))
+            # An older profile passes only when the caller names it.
+            named = [] if version == "2.0.0" else ["--require-profile-version", version]
+            if named:
+                blocked = json.loads(run(invoke + ["verify", str(guide)], temp, env, 1))
+                assert "gate.profile-superseded" in {item["id"] for item in blocked["findings"]}, blocked
+            report = json.loads(run(invoke + ["verify", str(guide)] + named, temp, env))
             assert report["guide"]["achieved_level"] == 3, report
             if version == "2.0.0":
                 assert report["profile_selection"]["content_policy"] == "corrected-content-1"
-            terminal = json.loads(run(invoke + ["verify", str(guide), "--contract", "posix-json-v1"], temp, env))
+            terminal = json.loads(run(invoke + ["verify", str(guide), "--contract", "posix-json-v1"] + named, temp, env))
             assert terminal["gate"]["status"] == "accepted", terminal
             assert terminal["report"]["guide"]["achieved_level"] == 3, terminal
             print(f"PASS installed wheel: profile {version}")

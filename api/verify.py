@@ -52,6 +52,7 @@ from guidecheck_constants import (  # noqa: E402
     STANDARD_PRIMARY_VERIFIER,
 )
 from guidecheck_fetch import FetchError, variation_request_profile  # noqa: E402
+from guidecheck_gate import apply_gate  # noqa: E402
 from guidecheck_fetch_worker import supervised_fetch  # noqa: E402
 from guidecheck_hosted_anchors import (  # noqa: E402
     DOH_ACCEPT,
@@ -90,7 +91,7 @@ ANALYTICS_EVENT = "guidecheck_verify"
 HOSTED_LIMITATIONS = [
     "This verifier evaluates Levels 1 through 3. It does not award Level 4.",
     "Declared package-registry, DNS TXT (resolved via DNS-over-HTTPS), and repository-file anchors are fetched and reported as unverified evidence: their locations are named by the guide itself and are not bound to the checked host, so they do not count toward Level 4. The repository-file allowlist is currently scoped to github.com; transparency-log and signed security.txt anchors are not fetched. Transparency-log independence and append-only evidence are not verified.",
-    "DNS TXT lookups use cloudflare-dns.com as the DoH resolver; DNSSEC validation is taken from the resolver's AD bit.",
+    "DNS TXT lookups use cloudflare-dns.com as the DoH resolver; DNSSEC status is not checked, reported or relied on.",
     "Hosted verification uses a seven-fetch per-request budget across guide, variation, manifest, and anchor fetches.",
     "Level 5 runtime conformance is not evaluated.",
 ]
@@ -339,6 +340,12 @@ def _target_info(url: str | None) -> dict:
     }
 
 
+def _requested_level(payload: dict) -> int | None:
+    raw_level = payload.get("requested_level")
+    valid = isinstance(raw_level, int) and not isinstance(raw_level, bool) and raw_level in (1, 2, 3, 4)
+    return raw_level if valid else None
+
+
 def _analytics_context(payload: dict | None) -> dict:
     if not isinstance(payload, dict):
         payload = {}
@@ -349,12 +356,10 @@ def _analytics_context(payload: dict | None) -> dict:
         agent_key = "unspecified"
     provider, family = AGENT_CHOICES[agent_key]
 
-    raw_level = payload.get("requested_level")
-    requested_level = raw_level if isinstance(raw_level, int) and raw_level in (1, 2, 3, 4) else None
     return {
         "agent_provider": provider,
         "agent_model_family": family,
-        "requested_level": requested_level,
+        "requested_level": _requested_level(payload),
     }
 
 
@@ -515,6 +520,18 @@ def _header_findings(fetched) -> list[gv.Finding]:
     return findings
 
 
+# Which stage of a connection failed tells a caller what is listening on a host
+# it named, so every stage is reported the same way. The product event keeps
+# the specific code.
+_CONNECTION_STAGE_CODES = frozenset({"dns-failed", "connect-failed", "tls", "timeout", "read-failed"})
+
+
+def _reported_fetch_error(exc: FetchError) -> tuple[str, str]:
+    if exc.code in _CONNECTION_STAGE_CODES:
+        return "fetch-failed", "the URL could not be fetched"
+    return exc.code, exc.message
+
+
 def _content_variation_findings(url: str, fetched, fetch_context: HostedFetchContext, now: datetime) -> list[gv.Finding]:
     request_profile = variation_request_profile(url, _day(now))
     try:
@@ -526,7 +543,7 @@ def _content_variation_findings(url: str, fetched, fetch_context: HostedFetchCon
                 "warning",
                 "content variation check could not re-fetch the guide",
                 section="verifier-conformance.9",
-                evidence=exc.code,
+                evidence=_reported_fetch_error(exc)[0],
             )
         ]
     except Exception:
@@ -567,7 +584,7 @@ def _fetch_text_evidence(
                 severity,
                 f"{evidence_kind} could not be fetched",
                 section="verifier-conformance.22" if evidence_kind == "manifest" else "verifier-conformance.23",
-                evidence=exc.code,
+                evidence=_reported_fetch_error(exc)[0],
             )
         )
         return None
@@ -995,6 +1012,11 @@ def _evaluate_fetched(url, checked_url, auto_resolved, fetched, fetch_context, p
         selection=selection,
         anchor_sources=fetch_context.evidence,
     )
+    apply_gate(
+        result, selection,
+        required_profile_version=payload.get("required_profile_version"),
+        required_level=_requested_level(payload),
+    )
     return result, achieved_level, findings
 
 
@@ -1035,7 +1057,7 @@ class handler(BaseHTTPRequestHandler):
         checked_url: str | None = None
         auto_resolved: bool | None = None
 
-        def fail(status: int, code: str, message: str) -> None:
+        def fail(status: int, code: str, message: str, log_code: str | None = None) -> None:
             _log_product_event(
                 now=datetime.now(timezone.utc),
                 started=started,
@@ -1044,7 +1066,7 @@ class handler(BaseHTTPRequestHandler):
                 payload=payload,
                 checked_url=checked_url,
                 auto_resolved=auto_resolved,
-                error_code=code,
+                error_code=log_code or code,
             )
             self._error(status, code, message)
 
@@ -1109,7 +1131,8 @@ class handler(BaseHTTPRequestHandler):
         try:
             fetched = fetch_context.fetch(checked_url)
         except FetchError as exc:
-            fail(400, exc.code, exc.message)
+            code, message = _reported_fetch_error(exc)
+            fail(400, code, message, log_code=exc.code)
             return
         except Exception:
             fail(502, "fetch-failed", "the guide could not be fetched")

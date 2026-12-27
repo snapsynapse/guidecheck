@@ -57,6 +57,7 @@ test-fetch-loopback:
 	python3 scripts/test_fetch_loopback.py
 
 test-cli-contract:
+	python3 scripts/test_gate.py
 	python3 scripts/test_cli_contract.py
 	python3 scripts/test_caller_notes.py
 	python3 scripts/test_readme_trial.py

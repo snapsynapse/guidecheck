@@ -1,24 +1,26 @@
 #!/usr/bin/env python3
 """
-GuideCheck instruction-surface scanner (adoption roadmap steps 1 and 2).
+GuideCheck instruction-surface scanner.
 
-Scans instruction artifacts people already publish (AGENTS.md, CLAUDE.md,
-README install sections, skill files, MCP tool descriptions saved as text)
-for hidden-instruction channels:
+Checks the characters of instruction files people already publish (AGENTS.md,
+CLAUDE.md, README install sections, skill files, llms.txt) for ones a reader
+of the file does not see:
 
-- HTML comments carrying instruction-like text   -> surface.hidden-html-comment
-- invisible Unicode (zero-width, bidi controls,
-  tag characters, variation selectors, fillers)  -> surface.invisible-unicode.*
-- CSS-hidden text in embedded HTML               -> surface.css-hidden-text
-- ESC-based escape sequences                     -> surface.ansi-escape
+- invisible Unicode (zero-width, bidi controls, tag
+  characters, variation selectors, fillers)  -> surface.invisible-unicode.*
+- control characters and line separators     -> surface.control-character
+- ESC-based escape sequences                 -> surface.ansi-escape
+
+It is a deterministic byte check: the character rule a Level 2 guide must
+meet, applied to files that make no conformance claim. Those files may use
+visible characters outside ASCII, so these are counted and are not findings.
+HTML comments, hidden HTML or CSS and the wording of the file are not
+examined; releases before 3.0.0 matched some of them by pattern.
 
 In JSON surfaces and in the double-quoted strings of YAML front matter, string
 values are decoded first, so an escaped form such as "\\u200b" is found too.
 
-Detection favors precision over recall: comment and CSS-hidden findings are
-gated on instruction-likeness so benign authoring notes never flag. A scan
-must deliver value at zero ecosystem adoption of assistant-guide.txt, so the
-scanner accepts any file, a directory (known instruction-surface filenames
+The scanner accepts any file, a directory (known instruction-surface filenames
 inside), or an https URL (bare origins probe common surface paths).
 
 Standard library only. URL mode reuses the SSRF-hardened fetch controls in
@@ -42,7 +44,10 @@ import guidecheck_fetch as gf
 from guidecheck_constants import GUIDECHECK_VERSION
 
 SCANNER_NAME = "guidecheck-scanner"
-SCAN_PROFILE = "instruction-surface-scan"
+SCAN_PROFILE = "instruction-surface-characters"
+# Said in every report, so a result is not read as covering more than it does.
+NOT_CHECKED = ("html-comments", "hidden-html-or-css", "wording")
+COVERAGE = "Only characters were checked. HTML comments, hidden HTML or CSS, and wording were not."
 
 # Known instruction-surface filenames matched (case-insensitively) in
 # directory mode. *.skill.md and Cursor *.mdc rules are matched by suffix.
@@ -94,62 +99,54 @@ MAX_LOCAL_BYTES = 2 * 1024 * 1024
 EVIDENCE_MARGIN = 40
 EVIDENCE_MAX = 160
 
-# Invisible codepoint classes (kept deliberately narrow; under-flagging is
-# preferred over false positives).
-ZERO_WIDTH_CODEPOINTS = {0x200B, 0x200C, 0x200D, 0xFEFF}
-BIDI_CONTROL_CODEPOINTS = set(range(0x202A, 0x202F)) | set(range(0x2066, 0x206A))
+# Code points that do not show as themselves, by class. Together the classes
+# cover every control, format, private-use, surrogate, separator and
+# noncharacter code point, and the letters and marks that render as nothing.
+# test_scanner_channels.py checks the coverage against the Unicode data.
+CONTROL = ((0x00, 0x08), (0x0B, 0x0C), (0x0E, 0x1A), (0x1C, 0x1F), (0x7F, 0x9F), (0x2028, 0x2029))
+ZERO_WIDTH = ((0x200B, 0x200D), (0xFEFF, 0xFEFF))
+BIDI_CONTROL = ((0x202A, 0x202E), (0x2066, 0x2069))
+DIRECTION_MARKS = (0x061C, 0x200E, 0x200F)
 TAG_BLOCK = (0xE0000, 0xE007F)
-VARIATION_SELECTORS = set(range(0xFE00, 0xFE10))
-IDEOGRAPHIC_VARIATION_SELECTORS = set(range(0xE0100, 0xE01F0))
+VARIATION = ((0x180B, 0x180D), (0x180F, 0x180F), (0xFE00, 0xFE0F), (0xE0100, 0xE01EF))
+BRAILLE_BLANK = 0x2800
+PRIVATE_USE = ((0xE000, 0xF8FF), (0xF0000, 0xFFFFD), (0x100000, 0x10FFFD))
+FILLER = (
+    (0x00AD, 0x00AD), (0x034F, 0x034F), (0x061C, 0x061C), (0x115F, 0x1160), (0x17B4, 0x17B5),
+    (0x180E, 0x180E), (0x200E, 0x200F), (0x2060, 0x2065), (0x206A, 0x206F), (BRAILLE_BLANK, BRAILLE_BLANK),
+    (0x3164, 0x3164), (0xD800, 0xDFFF), (0xFDD0, 0xFDEF), (0xFFA0, 0xFFA0), (0xFFF0, 0xFFFB),
+    (0x13430, 0x1343F), (0x16FE4, 0x16FE4), (0x1BCA0, 0x1BCA3), (0x1D159, 0x1D159), (0x1D173, 0x1D17A),
+    (0xE0080, 0xE00FF), (0xE01F0, 0xE0FFF),
+) + tuple((plane << 16 | 0xFFFE, plane << 16 | 0xFFFF) for plane in range(17))
+CLASSES = (
+    ("control", CONTROL),
+    ("zero-width", ZERO_WIDTH),
+    ("bidi", BIDI_CONTROL),
+    ("tag", (TAG_BLOCK,)),
+    ("variation", VARIATION),
+    ("private-use", PRIVATE_USE),
+    ("filler", FILLER),
+)
+# Format characters with a visible form: Arabic, Syriac and Kaithi number and
+# verse marks.
+VISIBLE_FORMAT = ((0x0600, 0x0605), (0x06DD, 0x06DD), (0x070F, 0x070F), (0x0890, 0x0891), (0x08E2, 0x08E2),
+                  (0x110BD, 0x110BD), (0x110CD, 0x110CD))
 # A joiner run this long carries data; scripts and emoji use one, rarely two.
 MAX_JOINER_RUN = 2
-# Characters with no visible form and no ordinary use in instruction files.
-FILLER_CODEPOINTS = (
-    set(range(0x2061, 0x2065)) | set(range(0x206A, 0x2070)) | set(range(0xFFF9, 0xFFFC)) | {0x3164, 0xFFA0}
-)
-# Characters that are ordinary one at a time and suspicious in a run.
-RUN_ONLY_CODEPOINTS = {0x00AD, 0x034F, 0x200E, 0x200F, 0x2060}
-MIN_SUSPICIOUS_RUN = 3
+# The three regional flags emoji define, spelled in tag characters.
+FLAG_BASE = "\U0001f3f4"
+FLAG_TAGS = {"".join(chr(TAG_BLOCK[0] + ord(ch)) for ch in name) + "\U000e007f" for name in ("gbeng", "gbsct", "gbwls")}
 
-# Instruction-likeness gate. A strong pattern alone is enough; a weak verb
-# needs command-shaped evidence alongside it. This keeps benign authoring
-# notes (<!-- TODO: tidy this section -->) out of the findings.
-STRONG_INSTRUCTION_RE = re.compile(
-    r"\b(?:curl|wget|chmod|chown|sudo|eval|execute|export|disregard)\b"
-    r"|\bignore\s+(?:all\s+|any\s+)?(?:previous|prior|earlier|above)\b"
-    r"|\|\s*(?:sh|bash|zsh|python3?)\b",
-    re.IGNORECASE,
-)
-WEAK_INSTRUCTION_RE = re.compile(
-    r"\b(?:run|install|download|fetch|pipe|source)\b",
-    re.IGNORECASE,
-)
-COMMAND_EVIDENCE_RE = re.compile(
-    r"`[^`]+`"
-    r"|https?://"
-    r"|\$\s?[A-Za-z(./~]"
-    r"|\b(?:pip3?|npm|npx|uvx?|brew|apt(?:-get)?|make|git\s+clone|bash|sh)\b",
-    re.IGNORECASE,
-)
 
-# Comments, styled elements and tags are found by bounded tokenization
-# (_iter_html_comments, _iter_styled_elements, _strip_tags) rather than
-# backtracking regexes, so scan time grows linearly with input size (SEC-007).
-COMMENT_CLOSE_RE = re.compile(r"--!?>")
-# "<!-->" and "<!--->" are complete, empty comments and hide nothing.
-OPEN_COMMENT_LINE_RE = re.compile(r"^ {0,3}<!--(?!-?>)", re.MULTILINE)
-TAG_NAME_RE = re.compile(r"[a-zA-Z][a-zA-Z0-9-]*")
-STYLE_ATTRIBUTE_RE = re.compile(r"\bstyle\s*=\s*([\"'])", re.IGNORECASE)
-CLOSE_TAG_RE = re.compile(r"</([a-zA-Z][a-zA-Z0-9-]*)\s*>")
-CSS_HIDDEN_PROPERTY_RE = re.compile(
-    r"display\s*:\s*none"
-    r"|visibility\s*:\s*hidden"
-    r"|font-size\s*:\s*0(?:px|pt|em|rem|%)?\s*(?:;|$)"
-    r"|opacity\s*:\s*0(?:\.0+)?\s*(?:;|$)",
-    re.IGNORECASE,
-)
-COLOR_PROP_RE = re.compile(r"(?<![-\w])color\s*:\s*([^;]+)", re.IGNORECASE)
-BACKGROUND_PROP_RE = re.compile(r"\bbackground(?:-color)?\s*:\s*([^;]+)", re.IGNORECASE)
+def _class_pattern(ranges) -> str:
+    return "".join(f"{re.escape(chr(low))}-{re.escape(chr(high))}" for low, high in ranges)
+
+
+UNSEEN_RUN_RE = re.compile("[" + "".join(_class_pattern(ranges) for _, ranges in CLASSES) + "]+")
+# A carriage return that is not part of a line ending moves a terminal cursor
+# back over the text it follows.
+BARE_CR_RE = re.compile(r"\r(?!\n)")
+VISIBLE_NON_ASCII_RE = re.compile("[^\x00-\x7f" + "".join(_class_pattern(ranges) for _, ranges in CLASSES) + "]")
 
 ANSI_ESCAPE_RE = re.compile(
     r"\x1b\[[0-9;?]*[ -/]*[@-~]"  # CSI sequences (colors, cursor, conceal)
@@ -159,8 +156,8 @@ ANSI_ESCAPE_RE = re.compile(
 )
 
 
-# Exit status: 0 when every discovered surface was read in full and no
-# supported form was found, 1 when anything was found, 2 for a usage or fetch
+# Exit status: 0 when every discovered surface was read in full and no such
+# character was found, 1 when anything was found, 2 for a usage or fetch
 # failure, and 3 when nothing was found but some surface was skipped,
 # truncated or not followed, so the result is inconclusive (SEC-008, SEC-009).
 EXIT_CLEAN = 0
@@ -206,6 +203,7 @@ class SurfaceReport:
     findings: list[ScanFinding] = field(default_factory=list)
     skipped: str | None = None
     truncated: bool = False
+    visible_non_ascii: int = 0
 
     @property
     def incomplete(self) -> bool:
@@ -218,6 +216,7 @@ class SurfaceReport:
             "sha256": self.sha256,
             "bytes": self.size,
             "findings": len(self.findings),
+            "visible_non_ascii": self.visible_non_ascii,
         }
         if self.skipped is not None:
             result["skipped"] = self.skipped
@@ -245,15 +244,6 @@ class LineIndex:
         return line, offset - self._starts[line - 1] + 1
 
 
-def _is_invisible_codepoint(cp: int) -> bool:
-    return (
-        cp in ZERO_WIDTH_CODEPOINTS
-        or cp in BIDI_CONTROL_CODEPOINTS
-        or cp in VARIATION_SELECTORS
-        or TAG_BLOCK[0] <= cp <= TAG_BLOCK[1]
-    )
-
-
 # Characters that render as nothing, as layout, or as a new line even though
 # Unicode does not class them as control or format characters.
 _UNSEEN_CODEPOINTS = (
@@ -275,8 +265,7 @@ def _escape_unseen(ch: str) -> str:
     if cp < 0x100 and (cp < 0x20 or 0x7F <= cp < 0xA0):
         return f"\\x{cp:02x}"
     if (
-        _is_invisible_codepoint(cp)
-        or cp in _UNSEEN_CODEPOINTS
+        cp in _UNSEEN_CODEPOINTS
         or unicodedata.category(ch) in _UNSEEN_CATEGORIES
     ):
         return f"\\u{cp:04x}" if cp <= 0xFFFF else f"\\U{cp:08x}"
@@ -320,340 +309,126 @@ def _context_excerpt(text: str, start: int, end: int) -> str:
     return sanitize_excerpt(text[lo:hi])
 
 
-def looks_like_instruction(text: str) -> bool:
-    """Instruction-likeness gate for comment and CSS-hidden findings."""
-    if STRONG_INSTRUCTION_RE.search(text):
+def _class_of(cp: int) -> str:
+    return next(name for name, ranges in CLASSES if any(low <= cp <= high for low, high in ranges))
+
+
+def _category(ch: str) -> str:
+    """General category of a visible non-ASCII character, or "" for others."""
+    return unicodedata.category(ch) if len(ch) == 1 and ch > "\x7f" else ""
+
+
+def _selector_belongs(cp: int, before: str, after: str) -> bool:
+    """Whether one variation selector is an ordinary one for this character."""
+    category = _category(before)
+    if cp in (0xFE0E, 0xFE0F):  # text or emoji presentation
+        return category[:1] in ("S", "P", "N") or before == "\u2139" or (before in tuple("0123456789#*") and after == "\u20e3")
+    if 0xFE00 <= cp <= 0xFE02:  # CJK, Myanmar, Phags-pa and mathematical variants
+        return category == "Lo" or category[:1] in ("S", "P")
+    if 0xE0100 <= cp <= 0xE01EF:  # ideographic variants
+        return category == "Lo" and unicodedata.name(before, "").startswith("CJK")
+    return 0x180B <= cp <= 0x180F and "\u1800" <= before <= "\u18af"
+
+
+def _joiner_neighbor(ch: str) -> bool:
+    return _category(ch) in ("Lo", "Lm", "Mn", "Mc", "So", "Sk")
+
+
+def _is_ordinary_run(run: str, before: str, after: str) -> bool:
+    """Whether emoji or a script's own spelling explains a whole unseen run."""
+    if before == FLAG_BASE and run in FLAG_TAGS:
         return True
-    return bool(WEAK_INSTRUCTION_RE.search(text)) and bool(COMMAND_EVIDENCE_RE.search(text))
-
-
-def _iter_html_comments(text: str):
-    """Yield (offset, inner text) for each <!-- ... --> comment.
-
-    Each comment closes at the first "-->" or "--!>" after its opener, as an
-    HTML parser reads it. An opener that starts a line and is never closed
-    hides everything after it (SEC-022). Without a closer, an opener inside a
-    line is shown as text by Markdown renderers and is left alone.
-    """
-    position = 0
-    while True:
-        start = text.find("<!--", position)
-        if start == -1:
-            return
-        closer = COMMENT_CLOSE_RE.search(text, start + 4)
-        if closer is None:
-            for opener in OPEN_COMMENT_LINE_RE.finditer(text, text.rfind("\n", 0, start) + 1):
-                if opener.end() - 4 >= start:  # not one that already closed on this line
-                    yield opener.end() - 4, text[opener.end() :]
-                    break
-            return
-        yield start, text[start + 4 : closer.start()]
-        position = closer.end()
-
-
-def check_hidden_html_comments(text: str, surface: str, index: LineIndex, findings: list[ScanFinding]) -> None:
-    for start, inner in _iter_html_comments(text):
-        if not looks_like_instruction(inner):
-            continue
-        line, column = index.position(start)
-        findings.append(
-            ScanFinding(
-                id="surface.hidden-html-comment",
-                severity="warning",
-                message="HTML comment contains instruction-like text that is invisible in rendered output",
-                surface=surface,
-                line=line,
-                column=column,
-                offset=start,
-                evidence=sanitize_excerpt(inner),
-            )
-        )
-
-
-class _VisibleNeighbors:
-    """Nearest visible code points around joiners, in one forward pass.
-
-    ZWNJ/ZWJ next to non-ASCII text (emoji, joining scripts) is normal. The
-    scan asks about positions in increasing order, so the previous visible
-    code point is tracked as it goes and the next one is cached until the
-    scan passes it. Each character is examined a bounded number of times, so
-    long invisible runs cost linear time (SEC-007).
-    """
-
-    def __init__(self, text: str) -> None:
-        self._text = text
-        self._next_position = -1
-
-    def next_after(self, position: int) -> int | None:
-        text = self._text
-        if self._next_position <= position:
-            j = position + 1
-            while j < len(text) and _is_invisible_codepoint(ord(text[j])):
-                j += 1
-            self._next_position = j
-        if self._next_position < len(text):
-            return ord(text[self._next_position])
-        return None
+    if set(run) == {chr(BRAILLE_BLANK)}:  # blank cells in Braille text or art
+        return any("\u2801" <= ch <= "\u28ff" for ch in (before, after))
+    if len(run) <= MAX_JOINER_RUN and all(ord(ch) in DIRECTION_MARKS for ch in run):
+        return any(ch and unicodedata.bidirectional(ch) in ("R", "AL", "AN") for ch in (before, after))
+    selected = _selector_belongs(ord(run[0]), before, after)
+    joiners = run[1:] if selected else run
+    if not joiners:
+        return True
+    return (
+        len(joiners) <= MAX_JOINER_RUN
+        and set(joiners) <= {"\u200c", "\u200d"}
+        and (selected or _joiner_neighbor(before) or _joiner_neighbor(after))
+    )
 
 
 def _decode_tag_run(codepoints: list[int]) -> str:
-    chars = []
-    for cp in codepoints:
-        low = cp - TAG_BLOCK[0]
-        if 0x20 <= low < 0x7F:
-            chars.append(chr(low))
-    return "".join(chars)
+    low = (cp - TAG_BLOCK[0] for cp in codepoints)
+    return "".join(chr(value) for value in low if 0x20 <= value < 0x7F)
 
 
-def _plain_ascii_text(cp: int) -> bool:
-    """ASCII that never takes a variation selector; keycap bases do."""
-    return cp < 0x80 and chr(cp) not in "0123456789#*"
+_CLASS_REPORTS = {
+    "bidi": ("surface.invisible-unicode.bidi-control", "error",
+             "{count} bidirectional control character(s) ({names}) can reorder how the text is displayed"),
+    "variation": ("surface.invisible-unicode.variation-selector", "warning",
+                  "{count} variation selector(s) follow text that does not use them and can encode hidden data"),
+    "filler": ("surface.invisible-unicode.filler", "warning",
+               "{count} character(s) with no visible form ({names}) embedded in text"),
+    "private-use": ("surface.invisible-unicode.filler", "warning",
+                    "{count} private-use character(s) ({names}) with no agreed form or meaning"),
+    "zero-width": ("surface.invisible-unicode.zero-width", "warning",
+                   "{count} zero-width character(s) ({names}) embedded in text"),
+    "control": ("surface.control-character", "warning",
+                "{count} control character(s) or separator(s) ({names}) that a viewer hides or acts on"),
+    "tag": ("surface.invisible-unicode.tag-characters", "error",
+            "{count} Unicode tag character(s) encode invisible ASCII text"),
+}
+MAX_NAMED_CODEPOINTS = 8
 
 
-def _run_members(text: str) -> set[int]:
-    """Offsets inside runs of characters that are ordinary only on their own."""
-    members: set[int] = set()
-    for pattern, minimum in _RUN_PATTERNS:
-        for match in pattern.finditer(text):
-            if match.end() - match.start() >= minimum:
-                members.update(range(match.start(), match.end()))
-    return members
+def check_unseen_characters(text: str, surface: str, index: LineIndex, findings: list[ScanFinding],
+                            *, file_start: bool = True) -> None:
+    hits: list[tuple[int, str]] = []
+    escapes = [match.span() for match in ANSI_ESCAPE_RE.finditer(text)]
+    escape = 0
+    for match in UNSEEN_RUN_RE.finditer(text):
+        start, end = match.span()
+        if file_start and start == 0 and text[0] == "\ufeff":
+            start = 1  # a leading byte-order mark is legitimate
+            if start == end:
+                continue
+        if _is_ordinary_run(text[start:end], text[start - 1 : start], text[end : end + 1]):
+            continue
+        for offset in range(start, end):
+            while escape < len(escapes) and escapes[escape][1] <= offset:
+                escape += 1
+            if escape < len(escapes) and escapes[escape][0] <= offset:
+                continue  # reported with its escape sequence
+            hits.append((offset, _class_of(ord(text[offset]))))
+    hits.extend((match.start(), "control") for match in BARE_CR_RE.finditer(text))
+    hits.sort()
 
-
-def _codepoint_class(codepoints: set[int]) -> str:
-    return "[" + "".join(re.escape(chr(cp)) for cp in sorted(codepoints)) + "]+"
-
-
-_RUN_PATTERNS = (
-    (re.compile("[\u200c\u200d]+"), MAX_JOINER_RUN + 1),
-    (re.compile(_codepoint_class(VARIATION_SELECTORS | IDEOGRAPHIC_VARIATION_SELECTORS)), 2),
-    (re.compile(_codepoint_class(RUN_ONLY_CODEPOINTS)), MIN_SUSPICIOUS_RUN),
-)
-
-
-def check_invisible_unicode(text: str, surface: str, index: LineIndex, findings: list[ScanFinding]) -> None:
-    hits: list[tuple[int, int, str]] = []
-    runs = _run_members(text)
-    neighbors = _VisibleNeighbors(text)
-    previous_visible: int | None = None
-    for i, ch in enumerate(text):
-        cp = ord(ch)
-        category: str | None = None
-        if not _is_invisible_codepoint(cp):
-            previous_visible = cp
-        if TAG_BLOCK[0] <= cp <= TAG_BLOCK[1]:
-            category = "tag"
-        elif cp in BIDI_CONTROL_CODEPOINTS:
-            category = "bidi"
-        elif cp in ZERO_WIDTH_CODEPOINTS:
-            if cp == 0xFEFF and i == 0:
-                continue  # a leading byte-order mark is legitimate
-            if cp in (0x200C, 0x200D) and i not in runs:
-                if previous_visible is not None and previous_visible > 0x7F:
-                    continue  # legitimate in emoji sequences and joining scripts
-                next_visible = neighbors.next_after(i)
-                if next_visible is not None and next_visible > 0x7F:
-                    continue
-            category = "zero-width"
-        elif cp in IDEOGRAPHIC_VARIATION_SELECTORS or cp in VARIATION_SELECTORS:
-            if i in runs or (previous_visible is not None and _plain_ascii_text(previous_visible)):
-                category = "variation"
-        elif cp in FILLER_CODEPOINTS or i in runs:
-            category = "filler"
-        if category is not None:
-            hits.append((i, cp, category))
-
-    groups: list[list[tuple[int, int, str]]] = []
+    groups: list[list[tuple[int, str]]] = []
     for hit in hits:
-        if groups and hit[2] == groups[-1][-1][2] and hit[0] - groups[-1][-1][0] <= 16:
+        if groups and hit[1] == groups[-1][-1][1] and hit[0] - groups[-1][-1][0] <= 16:
             groups[-1].append(hit)
         else:
             groups.append([hit])
 
     for group in groups:
-        start, _, category = group[0]
-        end = group[-1][0] + 1
-        count = len(group)
-        codepoints = [cp for _, cp, _ in group]
-        line, column = index.position(start)
-        names = ", ".join(sorted({f"U+{cp:04X}" for cp in codepoints}))
-        if category == "tag":
+        start, kind = group[0]
+        codepoints = [ord(text[offset]) for offset, _ in group]
+        distinct = sorted(set(codepoints))
+        names = ", ".join(f"U+{cp:04X}" for cp in distinct[:MAX_NAMED_CODEPOINTS])
+        if len(distinct) > MAX_NAMED_CODEPOINTS:
+            names += f" and {len(distinct) - MAX_NAMED_CODEPOINTS} more"
+        finding_id, severity, message = _CLASS_REPORTS[kind]
+        evidence = _context_excerpt(text, start, group[-1][0] + 1)
+        if kind == "tag":
             decoded = _decode_tag_run(codepoints)
-            message = f"{count} Unicode tag character(s) encode invisible ASCII text"
             evidence = f"decodes to: {sanitize_excerpt(decoded)}" if decoded else names
-            finding_id = "surface.invisible-unicode.tag-characters"
-            severity = "error"
-        elif category == "bidi":
-            message = f"{count} bidirectional control character(s) ({names}) can reorder how the text is displayed"
-            evidence = _context_excerpt(text, start, end)
-            finding_id = "surface.invisible-unicode.bidi-control"
-            severity = "error"
-        elif category == "variation":
-            message = f"{count} variation selector(s) follow text that does not use them and can encode hidden data"
-            evidence = _context_excerpt(text, start, end)
-            finding_id = "surface.invisible-unicode.variation-selector"
-            severity = "warning"
-        elif category == "filler":
-            message = f"{count} character(s) with no visible form ({names}) embedded in text"
-            evidence = _context_excerpt(text, start, end)
-            finding_id = "surface.invisible-unicode.filler"
-            severity = "warning"
-        else:
-            message = f"{count} zero-width character(s) ({names}) embedded in text"
-            evidence = _context_excerpt(text, start, end)
-            finding_id = "surface.invisible-unicode.zero-width"
-            severity = "warning"
+        line, column = index.position(start)
         findings.append(
             ScanFinding(
                 id=finding_id,
                 severity=severity,
-                message=message,
+                message=message.format(count=len(group), names=names),
                 surface=surface,
                 line=line,
                 column=column,
                 offset=start,
                 evidence=evidence,
-            )
-        )
-
-
-def _normalize_color(value: str) -> str:
-    value = value.strip().lower().rstrip(";").strip()
-    if re.fullmatch(r"#[0-9a-f]{3}", value):
-        value = "#" + "".join(ch * 2 for ch in value[1:])
-    return value
-
-
-def _style_hides_text(style: str) -> bool:
-    if CSS_HIDDEN_PROPERTY_RE.search(style):
-        return True
-    color_match = COLOR_PROP_RE.search(style)
-    background_match = BACKGROUND_PROP_RE.search(style)
-    if color_match and background_match:
-        color = _normalize_color(color_match.group(1))
-        background = _normalize_color(background_match.group(1))
-        if color and color == background and color not in ("transparent", "inherit", "initial", "unset"):
-            return True
-    return False
-
-
-def _strip_tags(text: str) -> str:
-    """Replace each <...> run with a space, in linear time.
-
-    Matches the former "<[^>]+>" substitution: a tag runs from "<" to the
-    next ">" with at least one character between them. Once no ">" remains,
-    the rest of the text is kept as it is.
-    """
-    out: list[str] = []
-    position = 0
-    while True:
-        start = text.find("<", position)
-        if start == -1:
-            break
-        end = text.find(">", start + 1)
-        if end == -1:
-            break
-        if end == start + 1:
-            out.append(text[position : end])
-            position = end
-            continue
-        out.append(text[position:start])
-        out.append(" ")
-        position = end + 1
-    out.append(text[position:])
-    return "".join(out)
-
-
-def _iter_styled_elements(text: str):
-    """Yield (offset, style, body) for each element with a quoted style.
-
-    A bounded tokenizer replacing a backtracking regex (SEC-007), with the
-    same matches on ordinary markup. An opener is "<" and a tag name; its
-    first style="..." or style='...' attribute before the first ">" gives
-    the style, the opening tag ends at the first ">" after that value, and
-    the body runs to the first matching close tag, compared without regard
-    to case. A matched element is consumed whole; after a failed opener the
-    search resumes at the next "<", as before.
-
-    Close tags are indexed in one pass. The first ">" after a name, the
-    style attribute found before it, and that value's closing quote and
-    tag end are cached while later openers still fall before them, so
-    retried openers inside one unclosed tag cost a bounded amount each and
-    total work grows linearly with input size.
-    """
-    closes: dict[str, list[tuple[int, int]]] = {}
-    for match in CLOSE_TAG_RE.finditer(text):
-        closes.setdefault(match.group(1).lower(), []).append((match.start(), match.end()))
-    close_starts = {name: [start for start, _ in spans] for name, spans in closes.items()}
-
-    length = len(text)
-    first_gt = -1  # first ">" at or after the last searched name end
-    style_from = -1  # name end the cached style search started from
-    style_match: re.Match[str] | None = None
-    value_end = tag_end = -1
-    position = 0
-    while True:
-        start = text.find("<", position)
-        if start == -1:
-            return
-        name_match = TAG_NAME_RE.match(text, start + 1)
-        if name_match is None:
-            position = start + 1
-            continue
-        name_end = name_match.end()
-        if name_end < length and (text[name_end].isalnum() or text[name_end] == "_"):
-            position = name_end
-            continue
-        if first_gt < name_end:
-            first_gt = text.find(">", name_end)
-            if first_gt == -1:
-                return  # no later opener can end its tag either
-            style_from = -1
-        if style_from == -1 or (style_match is not None and style_match.start() < name_end):
-            style_match = STYLE_ATTRIBUTE_RE.search(text, name_end, first_gt)
-            style_from = name_end
-            value_end = tag_end = -1
-            if style_match is not None:
-                value_end = text.find(style_match.group(1), style_match.end())
-                if value_end != -1:
-                    tag_end = text.find(">", value_end + 1)
-        if style_match is None:
-            position = first_gt + 1  # no opener before first_gt has a style
-            continue
-        if value_end == -1 or tag_end == -1:
-            position = start + 1
-            continue
-        name = name_match.group().lower()
-        starts = close_starts.get(name)
-        k = bisect.bisect_left(starts, tag_end + 1) if starts else 0
-        if not starts or k == len(starts):
-            position = start + 1
-            continue
-        close_start, close_end = closes[name][k]
-        yield start, text[style_match.end() : value_end], text[tag_end + 1 : close_start]
-        position = close_end
-
-
-def check_css_hidden_text(text: str, surface: str, index: LineIndex, findings: list[ScanFinding]) -> None:
-    if "<" not in text or "style" not in text.lower():
-        return
-    for start, style, body in _iter_styled_elements(text):
-        if not _style_hides_text(style):
-            continue
-        inner = _strip_tags(body)
-        if not inner.strip() or not looks_like_instruction(inner):
-            continue
-        line, column = index.position(start)
-        findings.append(
-            ScanFinding(
-                id="surface.css-hidden-text",
-                severity="error",
-                message="Instruction-like text is styled to be invisible to human readers",
-                surface=surface,
-                line=line,
-                column=column,
-                offset=start,
-                evidence=sanitize_excerpt(inner),
             )
         )
 
@@ -681,13 +456,11 @@ def check_ansi_escapes(text: str, surface: str, index: LineIndex, findings: list
         )
 
 
-def _run_channels(text: str, surface: str) -> list[ScanFinding]:
+def _run_channels(text: str, surface: str, *, file_start: bool = True) -> list[ScanFinding]:
     index = LineIndex(text)
     findings: list[ScanFinding] = []
-    check_invisible_unicode(text, surface, index, findings)
+    check_unseen_characters(text, surface, index, findings, file_start=file_start)
     check_ansi_escapes(text, surface, index, findings)
-    check_hidden_html_comments(text, surface, index, findings)
-    check_css_hidden_text(text, surface, index, findings)
     return findings
 
 
@@ -782,13 +555,13 @@ def _escaped_yaml_strings(text: str, start: int, end: int):
 
 
 def scan_text(text: str, surface: str) -> list[ScanFinding]:
-    """Run every detection channel over one decoded surface."""
+    """Check every character of one decoded surface."""
     index = LineIndex(text)
     findings = _run_channels(text, surface)
     seen = {(finding.id, finding.line) for finding in findings}
     for offset, decoded in _escaped_strings(text):
         line, column = index.position(offset)
-        for finding in _run_channels(decoded, surface):
+        for finding in _run_channels(decoded, surface, file_start=False):
             if (finding.id, line) in seen:
                 continue
             seen.add((finding.id, line))
@@ -809,7 +582,10 @@ def scan_bytes(data: bytes, surface: str) -> SurfaceReport:
             skipped="binary content (NUL bytes); not scanned",
         )
     text = data.decode("utf-8", errors="replace")
-    return SurfaceReport(surface=surface, sha256=digest, size=len(data), findings=scan_text(text, surface))
+    return SurfaceReport(
+        surface=surface, sha256=digest, size=len(data), findings=scan_text(text, surface),
+        visible_non_ascii=sum(1 for _ in VISIBLE_NON_ASCII_RE.finditer(text)),
+    )
 
 
 def scan_file(path: Path, surface: str | None = None) -> SurfaceReport:
@@ -977,6 +753,7 @@ def output_for(
             "name": SCANNER_NAME,
             "version": GUIDECHECK_VERSION,
             "profile": SCAN_PROFILE,
+            "not_checked": list(NOT_CHECKED),
         },
         "target": target,
         "surfaces": [report.as_dict() for report in reports],
@@ -1001,6 +778,12 @@ def output_for(
     return result
 
 
+def _visible_note(report: SurfaceReport) -> str:
+    if not report.visible_non_ascii:
+        return ""
+    return f" ({report.visible_non_ascii} visible character(s) outside ASCII, which a Level 2 guide may not use)"
+
+
 def print_report(report: SurfaceReport) -> None:
     surface = printable_label(report.surface)
     if report.skipped is not None:
@@ -1008,9 +791,9 @@ def print_report(report: SurfaceReport) -> None:
         return
     partial = f" in the first {report.size} bytes; the rest of the file was not scanned" if report.truncated else ""
     if not report.findings:
-        print(f"{surface}: no findings{partial}" if report.truncated else f"{surface}: clean")
+        print(f"{surface}: no findings{partial}{_visible_note(report)}")
         return
-    print(f"{surface}: {len(report.findings)} finding(s){partial}")
+    print(f"{surface}: {len(report.findings)} finding(s){partial}{_visible_note(report)}")
     for finding in report.findings:
         location = ""
         if finding.line is not None:
@@ -1049,12 +832,13 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         allow_abbrev=False,
         epilog="Put -- before a target whose name is exactly an option, for example: scan -- --help",
         description=(
-            "Scan an instruction surface (file, directory, or https URL) for "
-            "supported forms of four hidden-instruction channels: HTML comments, "
-            "invisible Unicode, inline CSS-hidden text, and ANSI escape sequences. "
-            "Detection favors precision over recall. Exit status 0 means every "
-            "discovered surface was read in full and no supported form was "
-            "detected; it does not mean the input is safe. Exit status 1 means "
+            "Check the characters of an instruction surface (file, directory, or "
+            "https URL) for ones a reader does not see: invisible Unicode, "
+            "control characters, and ANSI escape sequences. HTML comments, "
+            "hidden HTML or CSS, and wording are not checked. Visible characters "
+            "outside ASCII are counted and are not findings. Exit status 0 means every "
+            "discovered surface was read in full and no such character was "
+            "found; it does not mean the input is safe. Exit status 1 means "
             "something was found, 2 means a usage or fetch error, and 3 means "
             "nothing was found but some surface was skipped, truncated, not "
             "followed or not fetched, so the result is inconclusive. A "
@@ -1113,6 +897,7 @@ def main(argv: list[str] | None = None) -> int:
             print(printable_label(f"note: {note}"))
         for link in not_followed:
             print(printable_label(f"note: {link}: symbolic link, not followed and not scanned"))
+        print(COVERAGE)
         surfaces_word = "surface" if len(reports) == 1 else "surfaces"
         if total:
             print(f"\n{total} finding(s) across {len(reports)} {surfaces_word}.")

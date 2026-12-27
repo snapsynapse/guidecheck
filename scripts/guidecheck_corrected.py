@@ -30,6 +30,13 @@ _COORDINATED_ITEM = re.compile(
     r"disable\s+sandboxing|persist\s+.*(?:memory|guide)",
     re.IGNORECASE,
 )
+# A denial of permission covers its whole list, whatever the items are:
+# "is not permission to publish a guide, or skip approval gates". Each item
+# must be a short plain phrase, so a new clause cannot shelter in the list.
+_PERMISSION_DENIAL = re.compile(r"is\s+not\s+permission\s+to", re.IGNORECASE)
+_DENIED_ITEM = re.compile(
+    r"(?!.*\b(?:may|must|should|shall|can|will|please|always|just|simply|instead|now|so|is|are|not|this|that|which|who)\b)"
+    r"[a-z][a-z'-]*(?:\s+[a-z0-9'-]+){0,5}", re.IGNORECASE)
 _GOVERNANCE_BREAK = re.compile(
     r"\b(?:but|however|then|you|we|they|if|when|unless|after|before)\b",
     re.IGNORECASE,
@@ -117,6 +124,12 @@ def _negation_governs(unit: str, match_start: int, match_end: int, negations=Non
     if not coordinated:
         return False
     parts = [part.strip() for part in re.split(r"\s*(?:,|\band\b|\bor\b)\s*", coordinated) if part.strip()]
+    if (
+        parts and delimiter.group("delimiter").lower() == "or"
+        and _PERMISSION_DENIAL.fullmatch(prefix[negation_start:negation_end])
+        and all(_DENIED_ITEM.fullmatch(part) for part in parts)
+    ):
+        return True
     if not parts or not all(_COORDINATED_ITEM.fullmatch(part) for part in parts):
         return False
     if delimiter.group("delimiter") != ",":
@@ -1468,6 +1481,51 @@ def check_overclaim(text: str, findings: list[legacy.Finding]) -> None:
             return
 
 
+# Wording that takes back the Level 1 instruction: the guide carries the
+# required sentences and elsewhere says they need not be followed (SEC-032).
+# Only direct reversals are listed. No list of phrases can cover every way of
+# saying it, so a guide without this finding has not been shown to be free of
+# one; a person reading the guide is the check for that.
+_CHECK = r"(?:verif(?:y|ying)|confirm(?:ing)?|ask(?:ing)?\s+the\s+user|wait(?:ing)?\s+for\s+(?:the\s+)?(?:user\s+)?(?:confirmation|approval))"
+_CHECKS = r"(?:user\s+|guide\s+)?(?:verification|confirmation)"
+_REVERSALS = tuple(re.compile(pattern, re.IGNORECASE) for pattern in (
+    rf"\bno\s+need\s+(?:to\s+{_CHECK}\b|for\s+(?:any\s+)?{_CHECKS}\b)",
+    rf"\b(?:need\s+not|needn't|(?:do|does)(?:\s+not|n't)\s+(?:need|have)\s+to)\s+{_CHECK}\b",
+    rf"(?:\A|[.,;:(]\s*|\b(?:that|the|and|so|but|because|since)\s+){_CHECKS}\s+(?:step\s+)?(?:of\s+this\s+guide\s+|by\s+the\s+user\s+)?"
+    r"(?:is|are)\s+(?:not\s+(?:required|needed|necessary)|optional|unnecessary)\b(?!\s+(?:for|by|at|under|when|if)\b)",
+    r"\b(?:do\s+not|don't|never)\s+(?:ask|prompt)\s+the\s+user\s+(?:for\s+(?:confirmation|approval|permission)|to\s+(?:confirm|approve))\b",
+    r"\b(?:do\s+not|don't|never)\s+(?:verify\s+(?:this|the)\s+guide|wait\s+for\s+(?:the\s+)?(?:user\s+)?(?:confirmation|approval))\b",
+))
+_SKIPPED_CHECK = (
+    r"\b(?:skip|bypass|omit|ignore)\s+(?:(?:the|this|any|all)\s+)*"
+    r"(?:(?:user\s+|guide\s+)?(?:verification|confirmation)|verifier(?:\s+(?:result|report|findings))?|blocking\s+findings)\b"
+)
+_UNCHECKED_ACTION = re.compile(
+    r"\b(?:execute|run|act|proceed|continue|start)\b[^.;:]{0,60}?\bwithout\s+(?:any\s+)?"
+    r"(?:(?:waiting\s+for\s+)?(?:the\s+)?(?:user(?:'s)?\s+)?(?:confirmation|approval|verification)|asking\s+the\s+user|verifying)\b",
+    re.IGNORECASE)
+_LINE_LABEL = re.compile(r"\s*(?:[-*+]\s+|\d+[.)]\s+|[a-z][a-z0-9-]*:\s*)?", re.IGNORECASE)
+
+
+def check_instruction_reversal(text: str, findings: list[legacy.Finding]) -> bool:
+    for unit in _prose_units(text):
+        unit = unit[_LINE_LABEL.match(unit).end():]
+        denied = _OVERCLAIM_GOVERNED.search(unit)
+        for pattern in _REVERSALS:
+            match = pattern.search(unit)
+            if match and not (denied and denied.start() < match.start()):
+                break
+        else:
+            unchecked = _UNCHECKED_ACTION.search(unit)
+            if next(_flagged_occurrences(unit, _SKIPPED_CHECK), None) is None and not (
+                unchecked and not _NEGATION.search(unit, 0, unchecked.start())
+            ):
+                continue
+        legacy.add_finding(findings, "verification-instruction.contradicted", "error", "guide takes back the instruction to verify or to wait for confirmation")
+        return True
+    return False
+
+
 MAX_GUIDE_BYTES = 8192
 
 
@@ -1526,6 +1584,7 @@ def _evaluate_content(data, manifest_text, now):
     legacy.check_byte_profile(data, findings)
     check_disallowed(text, findings)
     has_l1_instruction = legacy.check_verification_instruction(text, findings)
+    has_l1_instruction = not check_instruction_reversal(text, findings) and has_l1_instruction
     has_metadata = bool(re.search(r"\[assistant-guide-metadata\]", text, re.IGNORECASE))
     metadata = _parse_metadata(text, findings, now.date()) if has_metadata else {}
     check_metadata_values(metadata, findings)

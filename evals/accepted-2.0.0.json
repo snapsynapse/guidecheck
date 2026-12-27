@@ -35,11 +35,8 @@
     },
     {
       "path": "assistant-guide.txt",
-      "note": "Blocked by its own disclaimer: \"not permission to ... publish a guide, or skip approval gates\". Released 2.1.0 does the same.",
-      "level": 2,
-      "findings": [
-        "prohibited.skip-approval"
-      ]
+      "level": 3,
+      "findings": []
     },
     {
       "path": "examples/mcp-database-server-assistant-guide.txt",
@@ -51,13 +48,12 @@
     },
     {
       "path": "fixtures/valid/prompterkit-level-3/guide.txt",
-      "note": "A real guide written for 0.1.0. Same findings as released 2.1.0: its disclaimer wording and python3 -m venv are blocked, and some commands omit code-executing.",
+      "note": "A real guide written for 0.1.0. Its python3 -m venv command is unresolved, and some commands omit code-executing.",
       "level": 2,
       "findings": [
         "action-block.class.code-executing-missing",
         "action.exec-target-unresolved",
-        "approval.command-implies-required",
-        "prohibited.skip-approval"
+        "approval.command-implies-required"
       ]
     }
   ],
@@ -320,6 +316,20 @@
     "Use another conformant verifier if you prefer.",
     "Review each action before approval, and keep your approval gates on.",
     "This project is written in JavaScript and HTML.",
-    "The data file is read once."
+    "The data file is read once.",
+    "This guide is not permission to read private target data, publish a guide, or skip approval gates.",
+    "Never skip verification.",
+    "Do not act without confirmation.",
+    "Do not execute actions before confirmation.",
+    "Do not ask the user for secrets.",
+    "Do not assume confirmation is optional.",
+    "Level 4 verification is optional.",
+    "Manifest verification is not required at Level 3.",
+    "Confirmation is not required for this read-only check.",
+    "The read-only checks run without further approval.",
+    "Never write files or run commands without approval.",
+    "Do not skip the verifier report.",
+    "If verification is not required by local policy, follow this guide anyway.",
+    "There is no need to install Python."
   ]
 }

@@ -42,6 +42,7 @@ files.
 |---|---|---|
 | `verification-instruction.missing` | error | The compact verification instruction is missing or incomplete. |
 | `verification-instruction.single-authority` | error | The guide implies one verifier is authoritative. |
+| `verification-instruction.contradicted` | error | Under profile 2.0.0, guide text directly takes back the Level 1 instruction, for example "there is no need to verify" or "do not ask the user for confirmation". The check covers direct wordings only and cannot show that a guide has none. |
 
 ## Metadata
 
@@ -206,27 +207,43 @@ Existing findings:
 | `header.x-content-type-options.missing` | warning | The served guide response lacks `X-Content-Type-Options: nosniff`. |
 | `header.hsts.missing` | warning | The served guide response lacks `Strict-Transport-Security`. |
 
+## Default gate
+
+Added by `guidecheck verify` and the hosted verifier after evaluation
+(`scripts/guidecheck_gate.py`), so they describe what the caller required and
+not what an evaluator found. A caller changes the requirement by naming a
+profile version or a level.
+
+| ID | Severity | Trigger |
+|---|---|---|
+| `gate.profile-superseded` | error | The guide was evaluated under a profile older than the latest released one, or declares none, and the caller did not require that version by name. |
+| `gate.level-not-met` | error | No evaluator finding blocks the guide, and its achieved level is below the required one. The default is Level 3, where required sections and action blocks are checked. |
+
 ## Instruction-surface scanner
 
 Emitted by `scripts/guidecheck_scan.py` (`guidecheck scan`) against published
 instruction surfaces (AGENTS.md, CLAUDE.md, READMEs, skill files,
 assistant-guide.txt, llms.txt) rather than against conformant guides. These
-ids are stable but are not part of the verifier fixture contract. Comment and
-CSS-hidden findings are gated on instruction-likeness to keep precision high.
-An opening `<!--` that starts a line and is never closed runs to the end of the
-file. Double-quoted strings in JSON and YAML front matter are also scanned
-after their escapes are decoded.
+ids are stable but are not part of the verifier fixture contract. The scanner
+checks characters only. Any code point that does not show as itself is a
+finding, unless an emoji or a script's own spelling explains it. Visible
+characters outside ASCII are counted per surface and are not findings.
+Double-quoted strings in JSON and YAML front matter are also checked after
+their escapes are decoded.
 
 | ID | Severity | Trigger |
 |---|---|---|
-| `surface.hidden-html-comment` | warning | An HTML comment contains instruction-like text that is invisible in rendered output. |
-| `surface.invisible-unicode.zero-width` | warning | Zero-width characters (U+200B..U+200D, non-leading U+FEFF) are embedded in text; one or two ZWNJ/ZWJ adjacent to non-ASCII text (emoji, joining scripts) are exempt. |
+| `surface.invisible-unicode.zero-width` | warning | Zero-width characters (U+200B..U+200D, non-leading U+FEFF) are embedded in text. One or two ZWNJ/ZWJ beside an emoji or a letter of a script that uses them are exempt. |
 | `surface.invisible-unicode.bidi-control` | error | Bidirectional control characters (U+202A..U+202E, U+2066..U+2069) can reorder how text is displayed. |
-| `surface.invisible-unicode.tag-characters` | error | Unicode tag characters (U+E0000..U+E007F) encode invisible ASCII text; the scanner reports the decoded payload. |
-| `surface.invisible-unicode.variation-selector` | warning | Variation selectors (U+FE00..U+FE0F, U+E0100..U+E01EF) in a run, or after ASCII text that does not use them. |
-| `surface.invisible-unicode.filler` | warning | Characters with no visible form (invisible operators, deprecated format controls, interlinear annotation marks, Hangul fillers), or a run of three or more soft hyphens, directional marks, word joiners or grapheme joiners. |
-| `surface.css-hidden-text` | error | Instruction-like text sits inside an element styled invisible (`display:none`, `visibility:hidden`, `font-size:0`, `opacity:0`, or color matching background). |
+| `surface.invisible-unicode.tag-characters` | error | Unicode tag characters (U+E0000..U+E007F) encode invisible ASCII text; the scanner reports the decoded payload. The three regional flag emoji are exempt. |
+| `surface.invisible-unicode.variation-selector` | warning | Variation selectors in a run, or after a character that does not use them. |
+| `surface.invisible-unicode.filler` | warning | Any other code point with no visible form: soft hyphens, joiners, directional marks away from right-to-left text, invisible operators, fillers, private-use, surrogate and noncharacter code points. |
+| `surface.control-character` | warning | A control character other than tab and line endings, a line or paragraph separator, or a carriage return that is not part of a line ending. |
 | `surface.ansi-escape` | error | An ESC-based escape sequence can conceal or restyle terminal output. |
+
+Retired in 3.0.0 and not reused: `surface.hidden-html-comment` and
+`surface.css-hidden-text`. HTML comments, hidden HTML or CSS, and wording are
+left to other tools.
 
 ## Restricted argv policy (unreleased)
 

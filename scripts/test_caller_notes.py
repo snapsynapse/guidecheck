@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 """Regressions for the local CLI's caller notes and the Level 4 contract gate.
 
-The report on stdout and the native exit status are a released contract. The
-notes tested here go to stderr only and exist because the exit status and the
-report's last line say less than a reader tends to assume: the guide's author
-chooses the evaluator, a run without --level requires no level, and
-'Proceed?' counts blocking findings only.
+The default gate (test_gate.py) states an older profile or an unmet level in the
+report itself. The notes tested here go to stderr only and cover what is left:
+the caller passed --allow-legacy, accepted a level at which actions are not
+checked, or asked for a warning failure the report's last line does not show.
 """
 
 from __future__ import annotations
@@ -67,7 +66,7 @@ class CallerNoteTests(unittest.TestCase):
         # If these fail, the fixtures moved and the tests below prove nothing.
         level3 = self.report(run(str(self.modern_level3)))
         self.assertEqual((level3["guide"]["achieved_level"], level3["summary"]["blocking_findings"]), (3, 0))
-        level2 = self.report(run(str(self.modern_level2)))
+        level2 = self.report(run(str(self.modern_level2), "--level", "2"))
         self.assertEqual((level2["guide"]["achieved_level"], level2["summary"]["blocking_findings"]), (2, 0))
         self.assertTrue(level2["compact_report"].endswith("Proceed? yes"))
 
@@ -81,12 +80,12 @@ class CallerNoteTests(unittest.TestCase):
     def test_author_selected_older_policy_is_named(self):
         for path, policy in ((LEGACY, "0.7.1"), (self.downgraded, "0.7.1")):
             with self.subTest(path.name):
-                result = run(str(path), "--level", "3")
-                self.assertEqual(result.returncode, 0)  # the released exit status is unchanged
+                result = run(str(path), "--level", "3", "--allow-legacy")
+                self.assertEqual(result.returncode, 0)
                 found = notes(result)
                 self.assertEqual(len(found), 1)
                 self.assertIn(f"evaluated under the {policy} policy", found[0])
-                self.assertIn("--require-profile-version 2.0.0", found[0])
+                self.assertIn("checks added by profile 2.0.0 did not run", found[0])
                 self.report(result)
 
     def test_downgraded_guide_is_refused_once_the_caller_requires_the_profile(self):
@@ -100,22 +99,30 @@ class CallerNoteTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0)
         self.assertEqual(notes(result), [])
 
-    def test_exit_zero_below_level_3_says_no_level_was_required(self):
-        result = run(str(self.modern_level2), "--require-profile-version", "2.0.0")
-        self.assertEqual(result.returncode, 0)
-        found = notes(result)
-        self.assertEqual(len(found), 1)
-        self.assertIn("exit status 0 at achieved Level 2", found[0])
-        self.assertIn("--level 3", found[0])
+    def test_exit_zero_below_level_3_says_what_was_not_checked(self):
+        for accept in (("--level", "2"), ("--allow-legacy",)):
+            with self.subTest(accept):
+                result = run(str(self.modern_level2), *accept)
+                self.assertEqual(result.returncode, 0)
+                found = notes(result)
+                self.assertEqual(len(found), 1)
+                self.assertIn("exit status 0 at achieved Level 2", found[0])
+                self.assertIn("checked only at Level 3", found[0])
 
     def test_unmet_level_explains_the_proceed_line(self):
-        result = run(str(self.modern_level2), "--require-profile-version", "2.0.0", "--level", "3", "--format", "text")
+        result = run(str(self.modern_level2), "--allow-legacy", "--level", "3", "--format", "text")
         self.assertEqual(result.returncode, 1)
-        self.assertTrue(result.stdout.rstrip().endswith("Proceed? yes"))  # frozen report text
+        self.assertTrue(result.stdout.rstrip().endswith("Proceed? yes"))  # the report before 3.0.0
         found = notes(result)
         self.assertEqual(len(found), 1)
         self.assertIn("achieved Level 2 is below the requested Level 3", found[0])
         self.assertIn("'Proceed?' line counts blocking findings only", found[0])
+
+    def test_unmet_level_is_stated_in_the_report_by_default(self):
+        result = run(str(self.modern_level2), "--format", "text")
+        self.assertEqual(result.returncode, 1)
+        self.assertTrue(result.stdout.rstrip().endswith("Required: Level 3, profile 2.0.0\nProceed? no"))
+        self.assertEqual(notes(result), [])
 
     def test_blocking_findings_need_no_gate_note(self):
         result = run(str(UNBOUNDED), "--level", "3")
@@ -123,8 +130,8 @@ class CallerNoteTests(unittest.TestCase):
         self.assertEqual(notes(result), [])
 
     def test_stdout_is_byte_identical_with_and_without_notes(self):
-        noted = run(str(LEGACY), "--format", "text")
-        quiet = run(str(LEGACY), "--format", "text", "--require-profile-version", "0.7.1")
+        noted = run(str(LEGACY), "--format", "text", "--allow-legacy")
+        quiet = run(str(LEGACY), "--format", "text", "--allow-legacy", "--require-profile-version", "0.7.1")
         self.assertTrue(notes(noted))
         self.assertEqual(notes(quiet), [])
         self.assertEqual(noted.stdout, quiet.stdout)
@@ -184,7 +191,8 @@ class ContractLevelFourGateTests(unittest.TestCase):
         self.assertEqual(self.gate(self.modern_level2, "3"), (2, "rejected", ""))
 
     def test_contract_mode_prints_no_notes(self):
-        self.assertEqual(self.gate(LEGACY, "3"), (0, "accepted", ""))
+        result = run(str(LEGACY), "--contract", "posix-json-v1", "--allow-legacy")
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
 
 
 if __name__ == "__main__":

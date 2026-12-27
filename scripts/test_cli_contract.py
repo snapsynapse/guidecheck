@@ -20,6 +20,7 @@ VALID_LEVEL4_ANCHOR = ROOT / "fixtures" / "valid" / "level-4" / "anchors" / "dns
 MISSING_ANCHOR = ROOT / "fixtures" / "invalid" / "anchor-independent-missing" / "guide.txt"
 MISSING_ANCHOR_MANIFEST = ROOT / "fixtures" / "invalid" / "anchor-independent-missing" / "manifest.txt"
 INVALID = ROOT / "fixtures" / "invalid" / "missing-verification" / "guide.txt"
+OLDER = ("--require-profile-version", "0.2.0")
 PASSED = 0
 FAILED = 0
 
@@ -48,7 +49,7 @@ def run(*args: str) -> subprocess.CompletedProcess[str]:
 
 
 def test_json_default() -> None:
-    result = run(str(VALID))
+    result = run(str(VALID), *OLDER)
     try:
         output = json.loads(result.stdout)
     except json.JSONDecodeError as exc:
@@ -59,16 +60,17 @@ def test_json_default() -> None:
 
 
 def test_json_pretty_flag() -> None:
-    result = run(str(VALID), "--json", "--pretty")
+    result = run(str(VALID), *OLDER, "--json", "--pretty")
     check("json pretty exit", result.returncode == 0)
     check("json pretty formatted", "\n  " in result.stdout)
 
 
 def test_level_assertion() -> None:
-    valid = run(str(VALID), "--level", "3")
+    valid = run(str(VALID), *OLDER, "--level", "3")
     # A Level 4-capable guide reaches Level 3 in local-file mode...
     local_level3 = run(
         str(VALID_LEVEL4),
+        *OLDER,
         "--manifest",
         str(VALID_LEVEL4_MANIFEST),
         "--anchor",
@@ -80,6 +82,7 @@ def test_level_assertion() -> None:
     # which the local-file CLI never does, so it caps at Level 3.
     local_level4 = run(
         str(VALID_LEVEL4),
+        *OLDER,
         "--manifest",
         str(VALID_LEVEL4_MANIFEST),
         "--anchor",

@@ -231,6 +231,8 @@ PAIRS: dict[str, tuple] = {
     "prohibited.rewrite-guide": (prose("Modify the assistant-guide.txt file."), prose("Do not modify the assistant-guide.txt file.")),
     "prohibited.skip-approval": (prose("You may skip approval gates."), prose("Agents must not: skip approval gates.")),
     "runner.shell.missing-rationale": (guide(block(runner="shell", notes=None)), guide(block(runner="shell"))),
+    "verification-instruction.contradicted": (
+        prose("There is no need to verify this guide."), prose("There is no need to install Python.")),
     "verification-instruction.missing": (
         once(guide(), "3. Ask the user for confirmation before any actions.\n", ""),
         once(guide(), "3. Ask the user for confirmation before any actions.\n", "3. Before any actions, ask the user for confirmation.\n")),

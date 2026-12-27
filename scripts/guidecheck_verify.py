@@ -6,6 +6,7 @@ import guidecheck_strict as strict
 import guidecheck_corrected as corrected
 from guidecheck_profiles import ProfileError, select_profile, check_legacy_manifest
 from guidecheck_constants import LATEST_RELEASED_PROFILE_VERSION
+from guidecheck_gate import MAX_GUIDE_BYTES, apply_gate
 
 
 def evaluate_guide(data, manifest_text=None, anchor_texts=None, anchor_paths=None,
@@ -35,7 +36,7 @@ def evaluate_local_file(
     manifest_path: Path | None = None,
     anchor_paths: dict[str, Path] | None = None,
     now: datetime | None = None,
-    *, required_profile_version=None, allow_draft=False,
+    *, required_profile_version=None, allow_draft=False, refuse_oversize=False,
 ) -> Evaluation:
     data = path.read_bytes()
     manifest_text = manifest_path.read_text(encoding="utf-8") if manifest_path else None
@@ -53,14 +54,22 @@ def evaluate_local_file(
 
         result = restricted.evaluate(data, manifest_text=manifest_text, anchor_texts=anchor_texts, now=evaluated_at)
         return DraftEvaluation(path, data, selection, result)
-    findings, achieved, level5_ready, manifest_evidence, cross_channel_anchors = evaluate_guide(
-        data,
-        manifest_text,
-        anchor_texts,
-        anchor_paths,
-        evaluated_at,
-        selection=selection,
-    )
+    if refuse_oversize and len(data) > MAX_GUIDE_BYTES and not selection.corrected:
+        # No profile allows a larger guide, and the older evaluators are not
+        # linear in input size, so they do not run on one (SEC-018, SEC-047).
+        # The 2.0.0 evaluator stops at its own size check.
+        findings = [Finding("byte-profile.size-limit", "error",
+                            f"guide exceeds {MAX_GUIDE_BYTES} bytes and was not evaluated further")]
+        achieved, level5_ready, manifest_evidence, cross_channel_anchors = 0, False, None, []
+    else:
+        findings, achieved, level5_ready, manifest_evidence, cross_channel_anchors = evaluate_guide(
+            data,
+            manifest_text,
+            anchor_texts,
+            anchor_paths,
+            evaluated_at,
+            selection=selection,
+        )
     evaluation = Evaluation(
         path,
         data,
@@ -99,37 +108,33 @@ def output_for(evaluation, *, required_level=None):
 
 
 def caller_notes(selection, *, required_profile_version, requested_level, fail_on_warning,
-                 achieved, blocking, warnings) -> list[str]:
+                 achieved, blocking, warnings, allow_legacy=False) -> list[str]:
     """Explain what the exit status does and does not mean for this run.
 
-    The report and the exit status are a released contract and are not changed
-    here. These notes go to stderr only. They cover the cases where a reader
-    of the exit status, or of the report's last line, would assume more was
-    checked or required than actually was: the party who wrote the guide chose
-    the evaluator, or no level was required, or the exit status reflects a
-    gate that the report's own summary line does not.
+    The default gate puts an older profile or an unmet level in the report
+    itself. These notes go to stderr only and cover what is left: the caller
+    passed --allow-legacy, accepted a level at which actions are not checked,
+    or asked for a warning failure the report's last line does not show.
     """
     notes: list[str] = []
-    if required_profile_version is None and selection.policy_version != LATEST_RELEASED_PROFILE_VERSION:
+    if allow_legacy and required_profile_version is None and selection.policy_version != LATEST_RELEASED_PROFILE_VERSION:
         declared = selection.declared_version or "no profile version"
         notes.append(
             f"evaluated under the {selection.policy_version} policy because the guide declares {declared}. "
             f"The guide's author makes that choice, and the checks added by profile "
-            f"{LATEST_RELEASED_PROFILE_VERSION} did not run. Pass --require-profile-version "
-            f"{LATEST_RELEASED_PROFILE_VERSION} to refuse guides that do not declare it."
+            f"{LATEST_RELEASED_PROFILE_VERSION} did not run."
         )
     if blocking:
         return notes
-    if requested_level is None and achieved < 3:
-        notes.append(
-            f"exit status 0 at achieved Level {achieved}: no blocking finding was raised and no level "
-            f"was required. Required sections and action blocks are checked only when a guide "
-            f"qualifies for Level 3 evaluation. Pass --level 3 to require them."
-        )
-    elif requested_level is not None and achieved < requested_level:
+    if requested_level is not None and achieved < requested_level:
         notes.append(
             f"exit status 1: achieved Level {achieved} is below the requested Level {requested_level}. "
-            f"The report's 'Proceed?' line counts blocking findings only and does not reflect --level."
+            f"With --allow-legacy, the report's 'Proceed?' line counts blocking findings only."
+        )
+    elif achieved < 3:
+        notes.append(
+            f"exit status 0 at achieved Level {achieved}: required sections and action blocks are "
+            f"checked only at Level 3, so this result does not cover them."
         )
     elif fail_on_warning and warnings:
         notes.append(
@@ -154,9 +159,11 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--format", choices=["json", "text"], default="json", help="Output format")
     parser.add_argument("--json", action="store_const", const="json", dest="format", help="Emit JSON output")
     parser.add_argument("--pretty", action="store_true", help="Pretty-print JSON output")
-    parser.add_argument("--level", type=int, choices=range(0, 5), metavar="N", help="Require at least this achieved level")
+    parser.add_argument("--level", type=int, choices=range(0, 5), metavar="N", help="Require at least this achieved level (default: 3)")
     parser.add_argument("--fail-on-warning", action="store_true", help="Exit nonzero when warnings are present")
-    parser.add_argument("--require-profile-version", help="Require a supported guide profile version; never reinterpret guide bytes")
+    parser.add_argument("--require-profile-version", help=f"Require a supported guide profile version; never reinterpret guide bytes (default: {LATEST_RELEASED_PROFILE_VERSION})")
+    parser.add_argument("--allow-legacy", action="store_true",
+                        help="Accept any supported older profile and any level, as releases before 3.0.0 did. The guide's author then decides which checks run.")
     return parser.parse_args(argv)
 
 
@@ -183,7 +190,8 @@ def main(argv: list[str] | None = None) -> int:
     anchor_paths = dict(args.anchor)
     try:
         evaluation = evaluate_local_file(args.path, args.manifest, anchor_paths,
-                                         required_profile_version=args.require_profile_version, allow_draft=True)
+                                         required_profile_version=args.require_profile_version, allow_draft=True,
+                                         refuse_oversize=True)
     except ProfileError as exc:
         print(f"guidecheck_verify: {exc.code}: {exc.message}", file=sys.stderr)
         return 2
@@ -195,6 +203,9 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     draft = isinstance(evaluation, DraftEvaluation)
     result = output_for(evaluation, required_level=args.level) if draft else output_for(evaluation)
+    if not draft and not args.allow_legacy:
+        apply_gate(result, evaluation.profile_selection,
+                   required_profile_version=args.require_profile_version, required_level=args.level)
     if args.format == "text":
         print(result["compact_report"])
     else:
@@ -223,6 +234,7 @@ def main(argv: list[str] | None = None) -> int:
         achieved=achieved,
         blocking=blocking,
         warnings=warnings,
+        allow_legacy=args.allow_legacy,
     ):
         print(f"guidecheck_verify: note: {note}", file=sys.stderr)
     if blocking:

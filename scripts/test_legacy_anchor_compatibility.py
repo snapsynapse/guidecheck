@@ -82,7 +82,7 @@ class LegacyAnchorCompatibilityTests(unittest.TestCase):
                         self.fail("unexpected fetch: " + url)
 
                     with redirect_stdout(io.StringIO()):
-                        request = run_post({"url": guide_url, "requested_level": 4}, fake_fetch)
+                        request = run_post({"url": guide_url, "required_profile_version": version}, fake_fetch)
                     result = request.body
                     self.assertEqual(request.status, 200)
                     self.assertEqual(result["outcome"], "evaluated")
@@ -92,7 +92,7 @@ class LegacyAnchorCompatibilityTests(unittest.TestCase):
                     self.assertEqual(result["summary"]["warnings"], 0)
                     self.assertIn("anchor.hosted.unverified", [f["id"] for f in result["findings"]])
                     self.assertIn("Level: 3\n", result["compact_report"])
-                    self.assertIn("Hash pinned: no\nProceed? yes", result["compact_report"])
+                    self.assertIn(f"Hash pinned: no\nRequired: Level 3, profile {version}\nProceed? yes", result["compact_report"])
                     self.assertEqual(result["cross_channel_anchors"], [{
                         "channel": "repository-file",
                         "status": "present-matches",
