@@ -41,7 +41,7 @@ Current release: 2.1.0. It changes the software, not the profile: 2.0.0 remains 
 
 ## Related patterns
 
-- [Graceful Boundaries](https://gracefulboundaries.dev/): Structured machine-readable refusal, a sibling PAICE Foundation standard.
+- [Graceful Boundaries](https://gracefulboundaries.dev/): Structured machine-readable refusal, a related open standard.
 - [Knowledge as Code](https://knowledge-as-code.com/): Markdown-canonical knowledge management.
 - [Skill Provenance](https://skillprovenance.dev/): Version identity and integrity for agent skill bundles.
 - [HardGuard25](https://hardguard25.com/): A human-safe identifier alphabet.

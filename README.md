@@ -324,8 +324,9 @@ privately.
 Specification text and documentation: Creative Commons Attribution 4.0
 International (`LICENSE`).
 Reference code and schemas: MIT (`LICENSE-MIT`).
-Copyright 2026 PAICE.work PBC.
+Copyright 2026 Snap Synapse LLC.
 
 ## Project
 
-A PAICE Foundation standard. See https://paice.foundation/ for the portfolio.
+An open standard owned and maintained by Snap Synapse:
+https://snapsynapse.com/

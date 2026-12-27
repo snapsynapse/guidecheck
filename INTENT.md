@@ -2,7 +2,7 @@
 
 Status: Authoritative for the GuideCheck standard.
 Project status: Active (repostatus.org), as of 2026-12-10.
-Scope: Standards-level strategy for this component. Portfolio-level strategy lives in the PAICE Foundation INTENT. Where this document and a higher-scope document disagree, the higher scope wins for portfolio questions and this document wins for standard-level questions.
+Scope: Standards-level strategy for this component. GuideCheck is owned by Snap Synapse. Strategy for the PAICE portfolio lives in the PAICE Foundation INTENT and wins for questions about that portfolio; this document wins for standard-level questions.
 
 ## What this standard is
 
@@ -78,9 +78,9 @@ Tracked in `roadmap.md` under Future profile directions. The live items are a po
 
 The canonical approval receipt (opened 2026-07-31, detail in `roadmap.md`) is the one with a live design fork rather than a deferred yes/no. Level 5 already mandates the binding and the log, but the session approval ledger is a required field set with no canonical serialization, so an approval cannot be recomputed, signed, or carried across a trust boundary. Level 4 gives guide provenance; the receipt would give execution provenance. The fork to resolve first is whether requesting identity is a field inside the record or the signer over it, because the encoding depends on the answer, and the two choices are different trust models: a field is publisher-asserted metadata a verifier cannot check, a signature makes identity the thing that authenticates the record. Sequenced after Level 5 fixture-suite design under the `docs/pre-level-5-readiness.md` gate, so the format ships with conformance tests rather than as a bare schema.
 
-## Relationship to the PAICE portfolio
+## Ownership and the PAICE portfolio
 
-GuideCheck is a PAICE Foundation standard. It sits alongside the other open-spec components in the portfolio and follows the same posture: vendor-neutral, portable, security and interoperability as baseline. The verifier at https://guidecheck.org/verify is the standard's own conformance checker, not a commercial gate. Portfolio-level decisions about positioning and sequencing are owned by the PAICE Foundation INTENT, not this document.
+GuideCheck is owned and maintained by Snap Synapse. Sam reassigned it from the PAICE portfolio on 2026-11-28 and it stays active. It keeps the posture it shared with the open-spec components there: vendor-neutral, portable, security and interoperability as baseline. The verifier at https://guidecheck.org/verify is the standard's own conformance checker, not a commercial gate.
 
 ## Versioning and authority
 
