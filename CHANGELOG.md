@@ -4,6 +4,13 @@ All notable changes to GuideCheck's Human-Verifiable Assistant Guide profile and
 
 ## [Unreleased]
 
+### Added
+
+- `make eval` runs a triggering case and a near miss for every finding id the
+  2.0.0 evaluator can emit, and holds a list of honest guides and commands to
+  their recorded results. `make test` adds a seeded fuzz test of the 2.0.0
+  evaluator and the scanner.
+
 ### Security
 
 - The 2.0.0 evaluator is held more closely to its profile text. A 2.0.0 guide

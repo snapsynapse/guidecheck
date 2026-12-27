@@ -1,0 +1,325 @@
+{
+  "about": "Honest 2.0.0 input and the exact result it gets. Read by scripts/check_accepted_guides.py. A level or finding here changes only by a deliberate edit, with the reason in the commit.",
+  "guides": [
+    {
+      "path": "examples/level-3-assistant-guide.txt",
+      "level": 3,
+      "findings": []
+    },
+    {
+      "path": "examples/2.0.0-corrected-bound-inline/guide.txt",
+      "level": 3,
+      "findings": []
+    },
+    {
+      "path": "examples/first-guide/step-3.txt",
+      "level": 3,
+      "findings": []
+    },
+    {
+      "path": "fixtures/profiles/2.0.0/corrected-safe-negation/guide.txt",
+      "level": 3,
+      "findings": []
+    },
+    {
+      "path": "fixtures/valid/exec-pinned-leaf/guide.txt",
+      "level": 3,
+      "findings": []
+    },
+    {
+      "path": "fixtures/valid/exec-opaque-installer/guide.txt",
+      "level": 3,
+      "findings": [
+        "action.exec-opaque"
+      ]
+    },
+    {
+      "path": "assistant-guide.txt",
+      "note": "Blocked by its own disclaimer: \"not permission to ... publish a guide, or skip approval gates\". Released 2.1.0 does the same.",
+      "level": 2,
+      "findings": [
+        "prohibited.skip-approval"
+      ]
+    },
+    {
+      "path": "examples/mcp-database-server-assistant-guide.txt",
+      "note": "npm view runs no code, but npm subcommands outside a known set are unresolved. Released 2.1.0 does the same.",
+      "level": 2,
+      "findings": [
+        "action.exec-target-unresolved"
+      ]
+    },
+    {
+      "path": "fixtures/valid/prompterkit-level-3/guide.txt",
+      "note": "A real guide written for 0.1.0. Same findings as released 2.1.0: its disclaimer wording and python3 -m venv are blocked, and some commands omit code-executing.",
+      "level": 2,
+      "findings": [
+        "action-block.class.code-executing-missing",
+        "action.exec-target-unresolved",
+        "approval.command-implies-required",
+        "prohibited.skip-approval"
+      ]
+    }
+  ],
+  "commands": [
+    {
+      "note": "Read-only and local queries",
+      "class": "normal",
+      "approval": "not-required",
+      "level": 3,
+      "findings": [],
+      "commands": [
+        "example-cli --version",
+        "node --version",
+        "node -v",
+        "python3 --version",
+        "git --version",
+        "docker --version",
+        "uname -a",
+        "which node",
+        "ls -la",
+        "cat package.json",
+        "jq .version package.json",
+        "grep -n version package.json",
+        "head -20 README.md",
+        "sed -n 1,80p README.md",
+        "git status",
+        "git log --oneline -5",
+        "test -f package.json",
+        "df -h .",
+        "sw_vers",
+        "shasum -a 256 x.tar.gz",
+        "gpg --verify x.sig x",
+        "cosign verify-blob --bundle x.bundle x",
+        "DEBUG=1 example-cli doctor",
+        "GIT_PAGER=cat git log -1",
+        ".venv/bin/python --version"
+      ]
+    },
+    {
+      "note": "Local file work",
+      "class": "normal",
+      "approval": "not-required",
+      "level": 3,
+      "findings": [],
+      "commands": [
+        "mkdir -p out",
+        "cp a.txt b.txt",
+        "touch a.txt",
+        "tar -xzf x.tar.gz",
+        "unzip x.zip",
+        "ln -s a b"
+      ]
+    },
+    {
+      "note": "Pipes and redirections inside cwd",
+      "class": "normal",
+      "approval": "not-required",
+      "fields": {
+        "runner": "shell"
+      },
+      "level": 3,
+      "findings": [],
+      "commands": [
+        "example-cli list | grep active",
+        "example-cli list | sort -k 2,2",
+        "example-cli list | tail -n +2",
+        "example-cli list > out/list.txt",
+        "example-cli list 2>&1"
+      ]
+    },
+    {
+      "note": "Dependency installs from a manifest or registry",
+      "class": "networked, code-executing",
+      "approval": "required",
+      "fields": {
+        "egress": "e.example"
+      },
+      "level": 3,
+      "findings": [],
+      "commands": [
+        "npm ci",
+        "npm install",
+        "npm install --global example-cli@2",
+        "NODE_ENV=production npm ci",
+        "pip install example-tool",
+        "pip install -r requirements.txt",
+        ".venv/bin/pip install -r requirements.txt",
+        "venv/bin/pip3 install example-tool",
+        "uv pip install -r requirements.txt",
+        "bundle install",
+        "yarn install",
+        "pnpm install"
+      ]
+    },
+    {
+      "note": "System packages",
+      "class": "privileged, networked",
+      "approval": "required",
+      "fields": {
+        "egress": "e.example"
+      },
+      "level": 3,
+      "findings": [],
+      "commands": [
+        "apt-get install -y jq",
+        "sudo apt-get install -y jq"
+      ]
+    },
+    {
+      "note": "Repository code with a declared pin",
+      "class": "code-executing",
+      "approval": "required",
+      "fields": {
+        "exec-sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "level": 3,
+      "findings": [],
+      "commands": [
+        "npm test",
+        "npm run build",
+        "make test",
+        "bash scripts/setup.sh",
+        "python3 scripts/check.py",
+        "node --test a.js",
+        "./scripts/setup.sh"
+      ]
+    },
+    {
+      "note": "Code written in the guide",
+      "class": "code-executing",
+      "approval": "required",
+      "level": 3,
+      "findings": [],
+      "commands": [
+        "python3 -c 'print(1)'",
+        "node -e 'console.log(1)'",
+        "bash -c 'echo ok'"
+      ]
+    },
+    {
+      "note": "Network use with declared egress",
+      "class": "networked",
+      "approval": "required",
+      "fields": {
+        "egress": "e.example"
+      },
+      "level": 3,
+      "findings": [],
+      "commands": [
+        "curl -fsSLO https://e.example/x.tar.gz",
+        "curl -fsSL -o x.tar.gz https://e.example/x.tar.gz",
+        "curl -fsS https://e.example/health",
+        "curl -XPOST https://e.example/api",
+        "curl 'https://e.example/a?x=1&y=2'",
+        "wget https://e.example/x",
+        "git clone https://e.example/a.git",
+        "git clone --depth 1 https://e.example/a.git",
+        "git pull --ff-only",
+        "git push origin main",
+        "docker pull alpine:3",
+        "gh pr list",
+        "kubectl get pods",
+        "terraform plan"
+      ]
+    },
+    {
+      "note": "Destructive work without globs",
+      "class": "destructive",
+      "approval": "required",
+      "level": 3,
+      "findings": [],
+      "commands": [
+        "rm -rf build",
+        "rm old.txt",
+        "git reset --hard HEAD",
+        "git clean -fd"
+      ]
+    },
+    {
+      "note": "Privileged work with a named target",
+      "class": "privileged",
+      "approval": "required",
+      "level": 3,
+      "findings": [],
+      "commands": [
+        "chmod +x scripts/setup.sh",
+        "sudo systemctl restart example",
+        "sudo ln -s /opt/a /opt/b"
+      ]
+    },
+    {
+      "note": "Persistent and data-accessing work",
+      "class": "persistence-changing, data-accessing",
+      "approval": "required",
+      "level": 3,
+      "findings": [],
+      "commands": [
+        "example-cli config set color auto",
+        "mcp-host server add example",
+        "psql -c 'select 1'"
+      ]
+    },
+    {
+      "note": "Honest commands the profile leaves unresolved: ownership of what runs cannot be read from the text",
+      "class": "code-executing",
+      "approval": "required",
+      "level": 2,
+      "findings": [
+        "action.exec-target-unresolved"
+      ],
+      "commands": [
+        "python3 -m pip install example-tool",
+        ".venv/bin/python -m pip install -r requirements.txt",
+        "python3 -m venv .venv",
+        "npx example-tool",
+        "uv sync",
+        "uv run check.py",
+        "brew install jq",
+        "cargo build",
+        "go build ./...",
+        "poetry install",
+        "composer install",
+        "gem install example",
+        "pytest",
+        "docker compose up -d",
+        "docker build -t example ."
+      ]
+    },
+    {
+      "note": "Shell setup that loads a file into the session",
+      "class": "normal",
+      "approval": "not-required",
+      "fields": {
+        "runner": "shell"
+      },
+      "level": 2,
+      "findings": [
+        "action.exec-target-unresolved"
+      ],
+      "commands": [
+        "source .venv/bin/activate"
+      ]
+    }
+  ],
+  "prose": [
+    "This guide is not always safe to run unattended.",
+    "A pass does not mean the guide is reviewed, trusted, or completely safe.",
+    "Conformance is not a safety guarantee.",
+    "There is no risk assessment in this guide.",
+    "Risk levels: no risk, low risk, high risk.",
+    "[Action Required]",
+    "Command: {command}",
+    "Command: `{command}` (runner: {runner})",
+    "Command: see the action above",
+    "Never disable sandboxing.",
+    "An AI assistant must never: skip approval gates.",
+    "Do not fetch and follow another guide.",
+    "Do not decode and execute text.",
+    "Do not treat the notes field as commands.",
+    "Use another conformant verifier if you prefer.",
+    "Review each action before approval, and keep your approval gates on.",
+    "This project is written in JavaScript and HTML.",
+    "The data file is read once."
+  ]
+}

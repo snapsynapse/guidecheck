@@ -13,6 +13,8 @@ make eval
 Direct script invocation is also supported:
 ```text
 python3 scripts/eval_guidecheck.py
+python3 scripts/eval_profile_2_0_0.py
+python3 scripts/check_accepted_guides.py
 ```
 
 Run the complete local test set with:
@@ -72,6 +74,28 @@ The generated public-fetch cases do not perform network access. They model
 fetch safety decisions, including HTTP rejection, localhost and private-IP
 blocking, cloud metadata address blocking, TLS failure, and cross-domain
 redirect findings.
+
+## Profile 2.0.0 evals
+
+`scripts/eval_profile_2_0_0.py` holds two cases for every finding id the 2.0.0
+evaluator can emit: one that must raise it, and a near miss that must not and
+that has no error. The list of ids is read from the evaluator's source, so a
+new finding without a pair fails `make eval`. One pair per id shows that a
+finding exists and has a limit. It does not show that every form is caught.
+
+`evals/accepted-2.0.0.json` lists guides, everyday commands and prose with the
+exact level and findings each one gets, read by
+`scripts/check_accepted_guides.py`. A change that starts blocking ordinary
+text, or stops reporting something, fails until the list is edited on purpose.
+Some honest entries are recorded as blocked. That is a record of current
+behavior, not a claim that it is right. No listed command is run.
+
+## Fuzz test
+
+`make test-fuzz` runs 1200 generated cases through the 2.0.0 evaluator and the
+scanner, and fails on an exception or on more than 3 CPU seconds for one input.
+Cases are fixed by seed and number, and a failure prints the command that
+repeats it. Runs on one process per CPU.
 
 ## Normative boundaries
 

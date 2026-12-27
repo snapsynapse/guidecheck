@@ -377,6 +377,9 @@ _WRAPPERS = {
     "runuser", "uvx", "bunx", "hyperfine", "at", "batch",
 }
 _SYSTEM_PROGRAM_DIRS = {"/bin", "/sbin", "/usr/bin", "/usr/sbin", "/usr/local/bin", "/opt/homebrew/bin"}
+# pip and python at the usual virtual environment paths are those tools. A
+# repository could ship a directory by that name, which text cannot show.
+_VENV_TOOL = re.compile(r"(?:\./)?\.?venv/bin/(?:pip|python)[0-9.]*")
 _QUERY_FLAGS = {"--version", "-V", "--help", "-h"}
 _SHELLS = {"sh", "bash", "zsh", "ksh", "dash", "fish", "ash", "rbash", "mksh", "yash"}
 _AWKS = {"awk", "gawk", "mawk", "nawk"}
@@ -570,7 +573,7 @@ def _classify_tokens(tokens) -> str:
     if not _PLAIN_HEAD.fullmatch(raw) or raw in _SHELL_KEYWORDS:
         return "ambiguous"
     head = _program_name(raw)
-    if "/" in raw and raw.rsplit("/", 1)[0] not in _SYSTEM_PROGRAM_DIRS:
+    if "/" in raw and raw.rsplit("/", 1)[0] not in _SYSTEM_PROGRAM_DIRS and not _VENV_TOOL.fullmatch(raw):
         # The path names a file, whatever tool its base name resembles.
         return "exempt-installer" if head in legacy._BOOTSTRAP_WRAPPERS else "bound-script"
     if head == "uv" and args[:2] == ["pip", "install"]:

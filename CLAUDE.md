@@ -76,6 +76,11 @@ Canonical site: https://guidecheck.org/ · Verifier: https://guidecheck.org/veri
     string; checked by `check_version_sync.py`.
   - `eval_guidecheck.py` — regression harness over fixtures + generated edge
     cases (not the normative verifier).
+  - `eval_profile_2_0_0.py` holds a triggering case and a near miss for every
+    finding id the 2.0.0 evaluator can emit, and fails on an id without a pair.
+    `check_accepted_guides.py` holds honest guides and commands to the exact
+    results in `evals/accepted-2.0.0.json`; edit that list only on purpose.
+    `test_fuzz_robustness.py` runs seeded hostile input for crashes and stalls.
   - `check_reference_verifier.py`, `validate_contracts.py`,
     `check_guide_artifacts.py`, `check_version_sync.py`, and the
     `test_*.py` files — CI-run checks invoked via `make test`.
