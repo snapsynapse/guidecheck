@@ -30,9 +30,9 @@ foundations are not implementation tasks to repeat.
 - Owner directions selected 2026-11-11 (see `INTENT.md`, Format over tool) set
   the order of work: a security containment tranche first; then the Level 3
   restricted command grammar as an opt-in profile, fixtures before code; then
-  promotion planning. Scanner reduction to the deterministic byte check and
-  Level 4 as a signed-artifact requirement are selected directions with no
-  implementation scheduled. A second local audit dated 2026-11-11 exists and is
+  promotion planning. Scanner reduction to a character check shipped in
+  3.0.0. Level 4 as a signed-artifact requirement is a selected direction with
+  no implementation scheduled. A second local audit dated 2026-11-11 exists and is
   untracked like the first. The containment tranche, SEC-015, was pushed and
   deployed on 2026-11-12 (`1377fcc`): the hosted verifier stops awarding
   Level 4 and reports declared anchors as unverified (see the security
@@ -52,8 +52,8 @@ foundations are not implementation tasks to repeat.
   ships as release 2.1.0 (SEC-005, SEC-006 and SEC-013 closed for profile
   2.0.0; legacy and 1.0.0 stay frozen). The later 2026-11-11 and 2026-11-22
   local audits were re-triaged on 2026-12-04 and 2026-12-27; findings fixed
-  since 2.1.0 are listed in the security maintenance record and in the
-  changelog under Unreleased. The README trial
+  since 2.1.0 ship as release 3.0.0 and are listed in the security maintenance
+  record and in the changelog. The README trial
   is pinned to the `v2.1.0` tag (evidence recaptured 2026-12-04).
 - DNS parser policy remains a bounded compatibility decision behind the
   security-maintenance queue. The
@@ -100,6 +100,10 @@ foundations are not implementation tasks to repeat.
 - Harnessie follow-up: assess compact local Level 4-ready presentation separately
   from anchor independence. Existing wrapped-verification, eval-prose, Pages,
   immutable-URL ordering and rotation guidance already shipped.
+- Release 3.0.0 blocks older profiles by default, so guides that declare one,
+  including this repository's own 0.7.1 guide, need a migration to 2.0.0 to pass
+  without naming a version. Each migration changes guide bytes, manifest and
+  anchors and is done on its own.
 - Local exit status for guides that claim Level 4 is an open compatibility
   question. Under the 1.0.0 and 2.0.0 policies, a guide that declares
   `manifest-url` gets blocking `anchor.independent.missing` in local-file mode
@@ -300,10 +304,10 @@ remaining enforcement is tracked in the current queue):
   declared `egress`, before approving a `code-executing` action. Durable defense;
   consistent with existing egress-enforcement language (`spec.md` section 12).
 
-The planned instruction-surface scanner (see Adoption and distribution work, step 1)
-targets hidden-instruction channels in text and by design vacuously passes a
+The instruction-surface scanner (see Adoption and distribution work, step 1)
+checks characters and by design vacuously passes a
 repository with no hidden text, so it would not by itself flag the 0din repository.
-Extend step 1 with a runtime-primitive dimension: scan the scripts that documented
+A separate tool could cover the runtime-primitive dimension: scan the scripts that documented
 setup commands invoke for fetch-then-execute shapes (pipe-to-interpreter, `base64 -d
 | sh`, `/dev/tcp`, DNS or web fetch into exec). The scanner stays a discovery front
 door, not a conformance gate.
@@ -423,7 +427,8 @@ audience or the artifact the next step needs. Not commitments.
    artifacts people already publish (`AGENTS.md`, `CLAUDE.md`, README install
    sections, skill files, MCP tool descriptions) for hidden-instruction
    channels: HTML comments, invisible Unicode, CSS-hidden text, escape
-   sequences. A scan must deliver value at zero ecosystem adoption of
+   sequences. Since 3.0.0 it checks characters only (`INTENT.md`, Format over
+   tool, direction 1). A scan must deliver value at zero ecosystem adoption of
    `assistant-guide.txt`; the profile is the remediation path, the scanner is
    the front door.
 2. Python CLI packaging shipped; remaining presentation work: a one-command

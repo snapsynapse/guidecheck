@@ -11,8 +11,8 @@ before an AI assistant acts on it, closing the gap between "instructions a
 human approved" and "instructions an agent actually executes." It also ships
 a reference verifier and (since 0.7.x) an instruction-surface scanner that
 checks existing files (AGENTS.md, CLAUDE.md, README, SKILL, llms.txt,
-assistant-guide.txt) for hidden-instruction channels (HTML comments,
-invisible Unicode, CSS-hidden text, ANSI escapes).
+assistant-guide.txt) for characters a reader does not see (invisible Unicode,
+control characters, ANSI escapes). Since 3.0.0 it checks characters only.
 
 Canonical site: https://guidecheck.org/ · Verifier: https://guidecheck.org/verify
 
@@ -64,6 +64,10 @@ Canonical site: https://guidecheck.org/ · Verifier: https://guidecheck.org/veri
     asserts that. The registry travels in `guidecheck_restricted_registry.py`,
     held byte-equal to `profiles/3.0.0/shape-registry.json`. It reuses only the anchor text parsers of the legacy engine.
     `test_restricted_fixtures.py` runs it over `fixtures/profiles/3.0.0/`.
+  - `guidecheck_gate.py` is the default gate: the local CLI, the CLI contract
+    and `api/verify.py` apply it to a finished report. It adds
+    `gate.profile-superseded` and `gate.level-not-met`; evaluators never do.
+    Frozen replays compare the report before the gate.
   - `guidecheck_verify.py` — local-file reference verifier CLI (Levels 1-3,
     plus internal-consistency checks on Level 4 sidecar manifests/anchors).
   - `guidecheck_scan.py` / `guidecheck_cli.py` — instruction-surface scanner
@@ -122,7 +126,7 @@ Canonical site: https://guidecheck.org/ · Verifier: https://guidecheck.org/veri
   consistent with them, not the other way around.
 - Software, engine, released-profile, and self-guide versions are separate in
   `scripts/guidecheck_constants.py`. The legacy engine has frozen constants.
-  `scripts/check_version_sync.py` checks the 2.1.0 release surfaces (and
+  `scripts/check_version_sync.py` checks the 3.0.0 release surfaces (and
   profile 2.0.0 surfaces against `LATEST_RELEASED_PROFILE_VERSION`) while
   legacy/self-guide surfaces remain 0.7.1; release work must not rewrite the
   published self-guide or its anchors.
@@ -181,8 +185,11 @@ verify locally against `.github/allowed_signers`; citation metadata is in
 
 ## Current state
 
-- The current release is 2.1.0 (prepared 2026-12-04), a software release that
-  evaluates the latest released profile, 2.0.0. Profile 1.0.0 remains
+- The current release is 3.0.0 (prepared 2026-12-27), a software release that
+  evaluates the latest released profile, 2.0.0. It is unrelated to draft profile
+  3.0.0. It blocks older profiles, guides below Level 3 and oversized files by
+  default (`--allow-legacy` opts out) and reduces the scanner to a character
+  check. Profile 1.0.0 remains
   supported as a prior release (see `CHANGELOG.md`). `verifier.version` in
   2.0.0 reports is the software version; profile identity is in
   `profile_selection`. Release 2.1.0 closed the 2026-10-26 audit
@@ -192,8 +199,8 @@ verify locally against `.github/allowed_signers`; citation metadata is in
   (`cross-host-redirect`, with a one-step `www.` exception).
 - Scanner foundation (2026-07-07): added `guidecheck scan`, a standalone
   instruction-surface scanner for existing files (AGENTS.md/CLAUDE.md/
-  README/SKILL/llms.txt/assistant-guide.txt) that flags hidden-instruction
-  channels independent of full assistant-guide.txt conformance — framed as
+  README/SKILL/llms.txt/assistant-guide.txt) that flags characters a reader
+  does not see, independent of full assistant-guide.txt conformance — framed as
   "adoption steps 1-2," the low-friction front door ahead of full profile
   adoption. Packaged via `pyproject.toml`. It is installable from a source
   checkout (for example `uvx --from . guidecheck scan`) or through the

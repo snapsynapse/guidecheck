@@ -2,9 +2,11 @@
 
 ## Version-aware adoption
 
-Existing supported legacy guides keep their current evaluation under the 2.1.0
-dispatcher. No guide, manifest, DNS, or repository-anchor rotation is required
-for that compatibility. The current release is [2.1.0](RELEASE_NOTES-2.1.0.md),
+Existing supported legacy guides keep their evaluation: the same findings and
+the same level. Since release 3.0.0 the verifiers no longer accept that result
+by default. A guide evaluated under a profile older than 2.0.0 is blocked with
+`gate.profile-superseded` unless the caller names its version, so publishers
+who want a default pass should migrate to 2.0.0. The current release is [3.0.0](RELEASE_NOTES-3.0.0.md),
 which evaluates the latest released profile,
 [2.0.0](https://github.com/snapsynapse/guidecheck/blob/v2.0.0/profiles/2.0.0/spec.md);
 [1.0.0](https://github.com/snapsynapse/guidecheck/blob/v1.0.0/profiles/1.0.0/spec.md) and legacy profiles remain supported.
@@ -31,11 +33,12 @@ The guidance below describes the published legacy profile. See the
 [compatibility contract](docs/anchor-policy-compatibility.md),
 [corrected-content policy](docs/corrected-content-policy-2026-09-07.md), and
 [release notes](RELEASE_NOTES-2.0.0.md) for selection and status. Release 2.1.0
-holds 2.0.0 evaluation to the profile text: a 2.0.0 guide that declares
+and later hold 2.0.0 evaluation to the profile text: a 2.0.0 guide that declares
 `code-executing` behind an unrecognized wrapper, redirects a `normal` action
 outside its `cwd`, or ships a manifest with an empty `guide-path`, a
 non-semantic `guide-version` or a non-https `immutable-release-url` now scores
-lower; see [the 2.1.0 release notes](RELEASE_NOTES-2.1.0.md).
+lower; see the [2.1.0](RELEASE_NOTES-2.1.0.md) and
+[3.0.0](RELEASE_NOTES-3.0.0.md) release notes.
 
 Current verifier status, 2026-11-22: no GuideCheck verifier awards Level 4. The
 local CLI caps at Level 3 and the hosted verifier reports declared anchors as
@@ -45,12 +48,11 @@ describe how to publish the evidence, not a result a verifier confirms today.
 it as true.
 
 When a verifier result gates anything, state the gate: locally,
-`--require-profile-version 2.0.0 --level 3`. Without a required profile the
-guide's own declaration selects the evaluator, so its author decides which
-checks run. Without a required level, exit status 0 means only that no
-blocking finding was raised. The local CLI prints a note on stderr in both
-cases. The report's `Proceed?` line counts blocking findings only; do not gate
-on it.
+`--require-profile-version 2.0.0 --level 3`. Since release 3.0.0 both verifiers
+apply that gate by default and the report's `Proceed?` line reflects it; in
+earlier releases the guide's own declaration chose the checks and a guide below
+Level 3 could pass. State the gate anyway, so a later release cannot move it,
+and gate on the exit status.
 
 This is the practical on-ramp to GuideCheck. It explains what an
 `assistant-guide.txt` artifact is, what the conformance ladder means in

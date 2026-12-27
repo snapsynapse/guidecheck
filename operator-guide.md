@@ -6,10 +6,12 @@ Version note: the current release profile is 2.0.0. It preserves legacy and
 1.0.0 evaluation while selecting `corrected-content-1` only for a matching
 2.0.0 guide declaration. To require a profile, assert
 `required_profile_version` in a hosted request or use
-`--require-profile-version` locally. Do not change an existing guide or its
+`--require-profile-version` locally. Since release 3.0.0 both verifiers require
+2.0.0 and Level 3 unless told otherwise, so an older guide is blocked until its
+publisher migrates it or you name its version. Do not change an existing guide or its
 anchors merely to upgrade verifier software. See
 [adoption guidance](ADOPTION.md#version-aware-adoption) and
-[the release notes](RELEASE_NOTES-2.0.0.md).
+[the release notes](RELEASE_NOTES-3.0.0.md).
 
 During rollout, an older hosted verifier may ignore an unfamiliar request field.
 Consumers requiring 2.0.0 must also validate the response against the released

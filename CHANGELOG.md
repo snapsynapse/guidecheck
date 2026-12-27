@@ -4,6 +4,34 @@ All notable changes to GuideCheck's Human-Verifiable Assistant Guide profile and
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-12-27
+
+Software release. The latest released profile remains 2.0.0, and draft profile
+3.0.0 is a separate, unreleased document. Legacy and 1.0.0 evaluators, released
+profiles, schemas, fixtures and the 0.7.1 self-guide are unchanged. What changes
+is which results the verifiers accept by default.
+
+### Changed (breaking)
+
+- `guidecheck verify` and the hosted verifier block a guide by default unless it
+  was evaluated under the latest released profile, 2.0.0, and reached Level 3.
+  The new blocking findings are `gate.profile-superseded` and
+  `gate.level-not-met`. They count in `summary.blocking_findings`, and the
+  compact report gains a `Required:` line before `Proceed?`. Name a version
+  (`--require-profile-version 0.7.1`, or `required_profile_version` in a hosted
+  request) to accept an older profile, a level (`--level 2`, or
+  `requested_level`) to accept a lower one, or pass `--allow-legacy` locally to
+  turn the default off. JSON reports gain a `gate` object.
+- A file over 8192 bytes is refused with `byte-profile.size-limit` before a
+  legacy or 1.0.0 evaluator reads it. `--allow-legacy` does not change this.
+- `guidecheck scan` checks characters only. It no longer reports HTML comments
+  or CSS-hidden text: `surface.hidden-html-comment` and `surface.css-hidden-text`
+  are retired. It reports every code point that does not show as itself, adds
+  `surface.control-character`, counts visible characters outside ASCII, and
+  states what it does not check in its text and JSON output.
+- The hosted verifier reports a failed name lookup, connection, TLS handshake,
+  timeout or read as `fetch-failed`, where it named the failing step.
+
 ### Added
 
 - `make eval` runs a triggering case and a near miss for every finding id the
@@ -35,14 +63,20 @@ All notable changes to GuideCheck's Human-Verifiable Assistant Guide profile and
     evaluation, a metadata URL that cannot be parsed is now a finding instead of
     a failed evaluation.
   - A guide over 8192 bytes is not scanned past the Level 1 checks.
+  - Text that directly takes back the verification instruction, such as "there
+    is no need to verify" or "do not ask the user for confirmation", raises the
+    new `verification-instruction.contradicted`. Phrase lists cannot cover every
+    wording.
+  - "Is not permission to ..., or skip approval gates" is read as one denial and
+    no longer raises `prohibited.skip-approval`.
   - Guide text quoted in a report is bounded and printable, and the compact
     report omits build metadata from the declared version.
 - Fetches use port 443 only (`blocked-port`), count headers and interim
   responses against the byte budget, and reject a body shorter than its
   `Content-Length`. Malformed lengths, redirect targets and host names, and URL
   paths that are not ASCII, end in a fetch error instead of an exception.
-- `guidecheck scan` reports variation selectors, invisible fillers, long joiner
-  runs and comments that are never closed; decodes escaped strings in JSON and
+- `guidecheck scan` reports variation selectors, invisible fillers and long
+  joiner runs; decodes escaped strings in JSON and
   YAML front matter; and reads `GEMINI.md`, `CLAUDE.local.md`,
   `copilot-instructions.md`, `.cursorrules`, `.windsurfrules`, `.clinerules` and
   `*.mdc` in directory mode. An HTML page served in place of the requested file
@@ -52,7 +86,6 @@ All notable changes to GuideCheck's Human-Verifiable Assistant Guide profile and
 
 - GuideCheck is owned by Snap Synapse, which holds its copyright. License terms
   are unchanged.
-
 - Scanner URL mode on a bare origin: a probed path that fails to fetch, or
   that answers with a status other than 200, 404 or 410, now counts in
   `summary.surfaces_incomplete` and makes a scan with no findings exit 3

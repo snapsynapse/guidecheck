@@ -84,7 +84,7 @@ GuideCheck is owned and maintained by Snap Synapse. Sam reassigned it from the P
 
 ## Versioning and authority
 
-The current release version is 2.1.0, a software release; the latest released
+The current release version is 3.0.0, a software release; the latest released
 profile is 2.0.0, declared in `profiles/2.0.0/`. Profile
 1.0.0 remains a supported prior profile and is tracked in
 `CHANGELOG.md`. Root normative documents preserve the legacy contract; the
@@ -99,7 +99,7 @@ edited.
 
 Decided by Sam on 2026-09-07: preserve frozen legacy reports and add an explicitly selected corrected evaluation path. The September 7 detector review reproduced negation false positives, affirmative-instruction false negatives, and unpinned script-dispatch gaps. These are maintenance of existing content-check obligations, not authority to silently alter a published evaluation contract.
 
-Existing supported profile behavior, findings, levels, report identity, and exit semantics remain frozen. Decided by Sam on 2026-12-04: the 2.0.0 corrected evaluator is not frozen against its own profile text. Where the code allowed what released profile 2.0.0 forbids (SEC-005, SEC-006, SEC-013), release 2.1.0 brings the code in line with the text; legacy and 1.0.0 evaluation stay frozen. The corrected path has explicit 2.0.0 selection and `corrected-content-1` policy identity, as defined in `docs/corrected-content-policy-2026-09-07.md`. This does not revise the strict 1.0.0 policy, which reuses legacy content checks. Delivery evidence is recorded separately from release metadata.
+Existing supported profile behavior, findings, levels, report identity, and exit semantics remain frozen. Decided by Sam on 2026-12-04: the 2.0.0 corrected evaluator is not frozen against its own profile text. Where the code allowed what released profile 2.0.0 forbids (SEC-005, SEC-006, SEC-013), release 2.1.0 brings the code in line with the text; legacy and 1.0.0 evaluation stay frozen. Decided by Sam on 2026-12-27: the freeze covers evaluators and released contracts, not what the verifiers accept by default. From software release 3.0.0 the callers around the evaluators (the local CLI and the hosted handler) block a guide evaluated under an older profile, a guide below Level 3, and an oversized file, and a caller opts out by name or with `--allow-legacy`. This replaces the 2026-09-07 position that exit semantics stay fixed; the frozen evaluators, their findings and their levels are unchanged. The corrected path has explicit 2.0.0 selection and `corrected-content-1` policy identity, as defined in `docs/corrected-content-policy-2026-09-07.md`. This does not revise the strict 1.0.0 policy, which reuses legacy content checks. Delivery evidence is recorded separately from release metadata.
 
 Sam also decided on 2026-09-07 that an unresolved execution target blocks Level 3 acceptance on the corrected path. The guide must establish the effective target and satisfy the applicable pinning contract. A declared hash alone cannot resolve an unidentified target. This requirement does not change any released legacy or 1.0.0 evaluation.
 
@@ -150,8 +150,13 @@ as they are until a new profile is explicitly selected.
 4. Hosted verifier. Kept, as a usability surface for Levels 1 to 3.
 
 Sequence selected by Sam: a security containment tranche first, then the Level 3
-build, then promotion planning. Directions 1 and 3 have no implementation
+build, then promotion planning. Direction 3 has no implementation
 scheduled.
+
+Direction 1 was carried out on 2026-12-27 at Sam's direction, in software release
+3.0.0. The scanner checks characters only: it reports every code point that does
+not show as itself, counts visible characters outside ASCII without reporting
+them, and no longer looks for HTML comments, hidden CSS or wording.
 
 Decided by Sam on 2026-11-22: direction 2 is maintenance of the existing Level 3
 obligation, delivered as an opt-in profile as the September 7 corrected-content
@@ -172,6 +177,7 @@ sandbox. That is an input to Level 5 fixture design, not a new commitment.
 
 ## Changelog
 
+- 2026-12-27: Sam accepted a major software version, 3.0.0, that blocks older profiles, unchecked commands and oversized files by default, reduces the scanner to a character check, and closes the remaining audit findings with fixes or stated limits. Public records name a finding when it is resolved. No GuideCheck verifier awards Level 4, and bringing it back needs a new design (direction 3), not a change to the hosted handler.
 - 2026-11-22: Sam classified the restricted command grammar profile as maintenance of the Level 3 obligation and recorded that active development, selected 2026-11-13, supersedes the June 9 parking. He answered the design questions for profile 3.0.0; the draft text is in `profiles/3.0.0/`. Released behavior is unchanged.
 - 2026-11-11: Sam selected format over tool: scanner reduced to the deterministic byte check, a Level 3 restricted command grammar as an opt-in profile, Level 4 as a signed-artifact requirement with delegated verification, and the hosted verifier kept for Levels 1 to 3. Directions only; released behavior is unchanged. Sequence: security containment, Level 3 build, promotion planning.
 - 2026-10-03: Carry the September 22 owner direction into component strategy: inspectable installation, an explicitly incomplete attack-prevention objective, and eventual standards integration. Preserve released behavior and existing investment/readiness gates.

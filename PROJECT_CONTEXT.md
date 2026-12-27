@@ -16,7 +16,7 @@ Companion tooling: a reference verifier (Levels 1-3, locally and via
 the hosted checker) and, as of 0.7.x, `guidecheck scan`, a standalone
 instruction-surface scanner that checks existing files people already
 publish (AGENTS.md, CLAUDE.md, README, SKILL files, llms.txt,
-assistant-guide.txt) for hidden-instruction channels — designed as a
+assistant-guide.txt) for characters a reader does not see — designed as a
 zero-adoption-cost front door into the standard.
 
 Explicitly out of scope / not claimed: conformance to the profile does not
@@ -64,8 +64,8 @@ notes), rather than a default for other projects.
 
 ## Current status
 
-The current release is 2.1.0, which evaluates the latest released profile,
-2.0.0; 1.0.0 remains supported as a prior profile (see
+The current release is 3.0.0, which evaluates the latest released profile,
+2.0.0, and blocks older profiles and guides below Level 3 by default; 1.0.0 remains supported as a prior profile (see
 `CHANGELOG.md`). Scanner foundation:
 `guidecheck scan`, an instruction-surface scanner for pre-existing
 AGENTS.md/CLAUDE.md/README/SKILL/llms.txt-style files (2026-07-07).

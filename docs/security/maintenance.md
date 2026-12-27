@@ -371,7 +371,7 @@ still exercised through the `www.` exception.
 ## Later audit findings fixed on 2026-12-27
 
 At Sam's direction on 2026-12-27. These come from the 2026-11-11 and 2026-11-22
-audits and are not in release 2.1.0. As with SEC-005, the 2.0.0 evaluator is
+audits and ship in release 3.0.0. As with SEC-005, the 2.0.0 evaluator is
 brought in line with the 2.0.0 text; legacy and 1.0.0 evaluation is unchanged,
 and a 2.0.0 guide that relied on one of these gaps now scores lower.
 
@@ -382,16 +382,32 @@ and a 2.0.0 guide that relied on one of these gaps now scores lower.
   that can load code and a known wrapper leave the target unresolved. The
   assignment, wrapper, interpreter and filesystem checks work by name and cannot
   be complete.
-- SEC-018, SEC-047: a 2.0.0 guide over 8192 bytes gets the size finding and the
+- SEC-015: closed as contained. No GuideCheck verifier awards Level 4. Awarding
+  it again needs the signed-artifact design in `INTENT.md`, Format over tool,
+  direction 3.
+- SEC-017, SEC-035, SEC-042: the local CLI, the CLI contract and the hosted
+  verifier block a guide evaluated under a profile older than 2.0.0 or below
+  Level 3 unless the caller names another version or level, or passes
+  `--allow-legacy` locally. The report's `Proceed?` line follows the same gate.
+  This is a caller-layer change; evaluators and their findings are unchanged.
+- SEC-018, SEC-047: every caller refuses a file over 8192 bytes before a legacy
+  or 1.0.0 evaluator reads it. A 2.0.0 guide over 8192 bytes gets the size finding and the
   Level 1 checks only, and negations are located once per passage.
 - SEC-020: a negation before a colon suppresses a finding only when it opens the
   clause.
 - SEC-026, SEC-058, SEC-059: fetches use port 443 only, count headers and interim
   responses against one byte budget, and reject a body shorter than its
-  `Content-Length`. Error codes for connection failures are unchanged.
+  `Content-Length`. The hosted verifier reports every connection failure as
+  `fetch-failed` with one message; the specific code goes to the product log.
+  Response time can still differ between causes.
+- SEC-022, SEC-023: the scanner checks characters only and its output, help and
+  documentation say so. Comment, CSS and wording detection are removed.
 - SEC-029, SEC-050: the scanner reports variation selectors, fillers and long
   joiner runs, decodes strings in JSON and YAML front matter, reads more
   instruction file names in directory mode and lists those names in its help.
+- SEC-032: direct reversals of the verification instruction are blocking under
+  2.0.0 (`verification-instruction.contradicted`). Accepted limit: wording checks
+  match listed phrases and cannot show that a guide has no misleading text.
 - SEC-041: numbered or joined near-misses of a fence, worded ones above action
   fields, and labelled commands outside an exact action block are blocking.
 - SEC-043, SEC-044, SEC-048, SEC-049: deprecated status is reported with its
@@ -400,6 +416,8 @@ and a 2.0.0 guide that relied on one of these gaps now scores lower.
   information, whitespace, backslashes and invalid ports or hostnames, and in
   local evaluation one that cannot be parsed is a finding instead of a failure.
   The hosted verifier can still refuse such a guide without a report.
+- SEC-053: adopter-facing documents state the default gate, the Level 3 cap, the
+  unverified anchors, the scanner's limits and that DNSSEC is not checked.
 - SEC-056: an HTML page served in place of the requested file, or a probe that
   ends at another path, makes a scan with no findings inconclusive.
 
@@ -415,9 +433,8 @@ Every finding from the 2026-10-26 audit, SEC-001 to SEC-014, is now closed or,
 for SEC-005, SEC-006 and SEC-013, closed for profile 2.0.0 with frozen
 legacy and 1.0.0 behavior recorded above. SEC-014, the stated precondition
 for any future release tag, is closed; the release-ref gate must stay in the
-`build` job ahead of any build or signing step. Findings first recorded by
-the 2026-11-11 and 2026-11-22 audits that are not named in this record keep
-the status those audits and the roadmap give them.
+`build` job ahead of any build or signing step. This record names a finding
+from the later audits when it is resolved.
 
 Governance observations, DNS-parser ambiguity, in-memory abuse controls, and
 optional response-header hardening remain separate follow-up in the original

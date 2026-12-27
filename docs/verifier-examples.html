@@ -63,20 +63,22 @@
     <h1>Verifier Output Examples</h1>
     <p>These examples show the shape verifier authors and assistant runtimes should expect. The exact wording may differ, but the compact report and JSON output must come from the same evidence.</p>
     <p>For a guide file, Level 4 is the highest score. A <code>level5_ready</code> value means the Level 4 guide is prepared for a separate runtime enforcement check; it is not an achieved Level 5 claim. No current GuideCheck verifier awards Level 4, so neither the local CLI nor the hosted verifier reports <code>level5_ready</code> as true today.</p>
-    <p>Hosted-verifier product telemetry is separate from verifier output. It may record sanitized operational fields such as target host, path category, selected agent category, expected level, achieved level, outcome, failure category, and coarse duration, but those fields are not part of the normative verifier report consumed by an assistant runtime.</p>
+    <p>Hosted-verifier product telemetry is separate from verifier output. It may record sanitized operational fields such as target host, path category, selected agent category, required level, achieved level, outcome, failure category, and coarse duration, but those fields are not part of the normative verifier report consumed by an assistant runtime.</p>
 
     <h2>Passing Level 3 Compact Report</h2>
+    <p>By default the verifiers require the latest released profile, 2.0.0, and Level 3, and print that requirement on the <code>Required:</code> line. This guide declares 0.7.1, so the caller named that version; without it the same guide is blocked with <code>gate.profile-superseded</code>.</p>
     <pre>Verifier: guidecheck-reference-local 0.7.1
 Guide: assistant-guide.txt
 Level: 3
-SHA-256: 65a90dd704b26aa856ff91bc1ebb524829c41546bd78f3b33b1dfa2efedb2b09
+SHA-256: 4b30202c809a3db037290371da8fed6a9681255199e0e19cfe1a0a7fc1d5df9e
 Blocking findings: 0
 Warnings: 0
 Hash pinned: no
+Required: Level 3, profile 0.7.1
 Proceed? yes</pre>
 
     <h2>Local-File Level 4 Evidence Check (caps at Level 3)</h2>
-    <p>The local reference CLI confirms that sidecar manifest and anchor evidence is internally consistent, but it does not fetch that evidence from its real location, so it caps the achieved level at 3 and reports <code>level4.requires-fetch</code>. The hosted verifier fetches the manifest and declared anchors but reports them as unverified, because the guide names their locations and nothing binds them to the checked host, so it also caps at Level 3.</p>
+    <p>The local reference CLI confirms that sidecar manifest and anchor evidence is internally consistent, but it does not fetch that evidence from its real location, so it caps the achieved level at 3 and reports <code>level4.requires-fetch</code>. The hosted verifier fetches the manifest and declared anchors but reports them as unverified, because the guide names their locations and nothing binds them to the checked host, so it also caps at Level 3. This report and the ones below were run with <code>--allow-legacy</code>, which turns the default requirement off, because the fixtures declare an early profile.</p>
     <pre>Verifier: guidecheck-reference-local 0.7.1
 Guide: fixtures/valid/level-4/guide.txt
 Level: 3
@@ -90,7 +92,7 @@ Proceed? yes</pre>
     <pre>Verifier: guidecheck-reference-local 0.7.1
 Guide: fixtures/invalid/missing-verification/guide.txt
 Level: 0
-SHA-256: 4a0d...
+SHA-256: 4ee439477de645d7f38fdff59b2eaa086a903ec8c0101fa87ce20649556cbeae
 Blocking findings: 1
 Warnings: 0
 Hash pinned: no

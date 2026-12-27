@@ -85,9 +85,10 @@ the profile version its own bytes declare; command analysis at that level is
 heuristic and has known gaps. A runtime that gates on verifier output should
 require the profile explicitly (`required_profile_version`, or
 `--require-profile-version 2.0.0` locally), require an achieved level, require
-zero blocking findings, and keep its own approval and sandbox controls. The
-compact report's `Proceed?` line counts blocking findings only and is not a
-gate. Verifier output is one input, never the only control before execution.
+zero blocking findings, and keep its own approval and sandbox controls. Since
+release 3.0.0 the verifiers require profile 2.0.0 and Level 3 by default, and
+the compact report's `Proceed?` line reflects it; state the gate anyway.
+Verifier output is one input, never the only control before execution.
 
 An ACS-compatible runtime can treat GuideCheck verifier output as one policy
 input:

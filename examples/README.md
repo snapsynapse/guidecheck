@@ -23,7 +23,10 @@ because Level 4 requires fetched provenance. The hosted verifier at
 https://guidecheck.org/verify reports declared anchors as unverified and also
 caps at Level 3, so no GuideCheck verifier currently asserts Level 4:
 ```
-python3 ../scripts/guidecheck_verify.py level-3-assistant-guide.txt --manifest manifest.txt --anchor dns-txt=anchor.txt --pretty
+python3 ../scripts/guidecheck_verify.py level-3-assistant-guide.txt --manifest manifest.txt --anchor dns-txt=anchor.txt --require-profile-version 0.7.1 --pretty
 ```
+
+The example declares profile 0.7.1, so the command names that version; without it
+the verifier blocks an older profile.
 
 These examples are illustrative, not normative. The normative definitions are in `spec.md`.

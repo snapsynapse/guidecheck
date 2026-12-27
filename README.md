@@ -90,17 +90,17 @@ Replace: GUIDE_PATH -> the absolute path to the local assistant-guide.txt to ins
 
 Customize
 ```bash
-python3 scripts/guidecheck_verify.py 'GUIDE_PATH' --level 3 --pretty
+python3 scripts/guidecheck_verify.py 'GUIDE_PATH' --require-profile-version 2.0.0 --level 3 --pretty
 ```
-Native exit codes are 0 when the requested gate is accepted, 1 for blocking findings or a result below the requested level, and 2 for handled missing-input or profile-selection errors. Treat operational failures separately from conformance rejection. The experimental `--contract posix-json-v1` selector has different exit semantics; see [docs/cli-contract.md](docs/cli-contract.md) if you are integrating the verifier into another tool.
+Native exit codes are 0 when the gate is accepted, 1 for blocking findings or a result below the required level, and 2 for handled missing-input or profile-selection errors. Treat operational failures separately from conformance rejection. The experimental `--contract posix-json-v1` selector has different exit semantics; see [docs/cli-contract.md](docs/cli-contract.md) if you are integrating the verifier into another tool.
 
-If a result gates anything, state the gate: `--require-profile-version 2.0.0 --level 3`. Without `--require-profile-version`, the guide's own declaration selects the evaluator, so its author decides which checks run. Without `--level`, exit code 0 means only that no blocking finding was raised, at whatever level was achieved. The verifier prints a note on stderr in both cases; the report on stdout is unchanged. The report's `Proceed?` line counts blocking findings only and does not reflect `--level` or `--fail-on-warning`, so do not gate on it.
+From release 3.0.0 that gate is the default, in the local CLI and the hosted verifier. A guide evaluated under an older profile is blocked with `gate.profile-superseded`, a guide below Level 3 with `gate.level-not-met`, and the report's `Required:`, `Blocking findings:` and `Proceed?` lines agree. Name the version to accept an older profile on purpose (`--require-profile-version 0.7.1`), name a lower level to accept a guide whose commands were not checked (`--level 2`), or pass `--allow-legacy` to turn the default off. A file over 8192 bytes is refused either way. The "Try it" steps above run release 2.1.0, where the gate has to be stated. In every release, state it in automation and gate on the exit code: `--fail-on-warning` changes the exit code and not the report.
 
 Read `guide.achieved_level` and the finding list, not the exit code alone, when your guide declares profile 2.0.0 or 1.0.0 and includes a `manifest-url`. Declaring `manifest-url` claims Level 4. Level 4 provenance requires fetched evidence, which the local check cannot supply, so it reports blocking `anchor.independent.missing` and exits 1 even when `achieved_level` is 3. The hosted verifier, which is a preview, fetches and reports declared anchor evidence but does not verify it, so it also caps at Level 3. No GuideCheck verifier currently awards Level 4. This is current behavior of both verifiers.
 
 ## Have an instruction file rather than a guide?
 
-If you have an `AGENTS.md`, `CLAUDE.md`, README, or skill file rather than an `assistant-guide.txt`, scan that existing file for supported hidden-instruction channels. This does not require adopting the profile and is separate from guide verification. Run it from the same checkout.
+If you have an `AGENTS.md`, `CLAUDE.md`, README, or skill file rather than an `assistant-guide.txt`, scan that existing file for characters a reader does not see. This does not require adopting the profile and is separate from guide verification. Run it from the same checkout.
 
 Replace: INSTRUCTION_FILE -> the absolute path to one local instruction file to inspect.
 
@@ -108,7 +108,7 @@ Customize
 ```bash
 python3 scripts/guidecheck_scan.py 'INSTRUCTION_FILE' --json
 ```
-The scanner reports findings such as `surface.hidden-html-comment`, invisible Unicode, supported CSS-hidden text, and ANSI escapes. It does not award a conformance level. Run against this repository's own `CLAUDE.md` it reported 0 findings (exit 0). Detection favors precision over recall: no findings means no supported channel was detected in that input, not that the file is safe or that all prompt injection was excluded. In directory mode the scanner does not follow symbolic links and reads at most 2 MiB of each file; `summary.surfaces_incomplete` in the JSON output counts surfaces that were skipped, truncated or not followed. In URL mode on a bare origin, a probed path that fails to fetch or answers with a status other than 200, 404 or 410 is counted there too. Exit code 0 means every discovered surface was read in full and nothing was detected, 1 means something was detected, 2 means a usage or fetch error, and 3 means nothing was detected but some surface was not read in full, so the result is inconclusive.
+The scanner checks characters and nothing else. It reports invisible and direction-changing Unicode, control characters and terminal escape sequences, each with its position. It does not look for HTML comments, hidden HTML or CSS, or misleading wording; use another tool, or read the raw file, for those. It does not award a conformance level, and no findings does not mean the file is safe. In directory mode the scanner does not follow symbolic links and reads at most 2 MiB of each file; `summary.surfaces_incomplete` in the JSON output counts surfaces that were skipped, truncated or not followed. In URL mode on a bare origin, a probed path that fails to fetch or answers with a status other than 200, 404 or 410 is counted there too. Exit code 0 means every discovered surface was read in full and nothing was found, 1 means something was found, 2 means a usage or fetch error, and 3 means nothing was found but some surface was not read in full, so the result is inconclusive.
 
 ## What to do with a blocking finding
 
@@ -133,9 +133,9 @@ Pages grouped by what they are for. Each page is listed once.
 ## Verification and scanning
 
 - Verification (`scripts/guidecheck_verify.py`) evaluates one `assistant-guide.txt` against the Human-Verifiable Assistant Guide profile and reports a hash, achieved level, and findings.
-- Scanning (`scripts/guidecheck_scan.py`) inspects existing instruction files for supported hidden-instruction channels and reports scanner findings. It does not evaluate the conformance ladder.
+- Scanning (`scripts/guidecheck_scan.py`) checks existing instruction files for characters a reader does not see. It does not evaluate the conformance ladder.
 
-Neither guarantees that attacks are prevented or that every hidden-instruction channel is detected.
+Neither guarantees that attacks are prevented. Wording checks match listed phrases only, so a guide with no wording finding has not been shown to be free of misleading text; the person reading it is the check for that.
 
 ## About GuideCheck
 
@@ -156,15 +156,15 @@ operational instructions that a human can review in full before an assistant
 acts on them. The core claim is review integrity: the reviewed instruction
 surface and the executed instruction surface should be one bounded artifact.
 
-The current release is 2.1.0, a software release that evaluates the latest
-released profile, 2.0.0. Profile 2.0.0 adds an opt-in corrected-content policy
+The current release is 3.0.0, a software release that evaluates the latest
+released profile, 2.0.0. It is not the draft profile 3.0.0, which is unreleased. Profile 2.0.0 adds an opt-in corrected-content policy
 while preserving legacy and 1.0.0 evaluations; GuideCheck's own self-guide and
-frozen legacy reports remain 0.7.1. Release 2.1.0 holds 2.0.0 evaluation to the
-profile text, adds scanner exit code 3 for inconclusive scans, and restricts
-hosted and scanner redirects to the same host. See the
+frozen legacy reports remain 0.7.1. Release 3.0.0 blocks older profiles and
+unchecked commands by default, holds 2.0.0 evaluation more closely to the
+profile text, and reduces the scanner to a character check. See the
 [2.0.0 profile](https://github.com/snapsynapse/guidecheck/blob/v2.0.0/profiles/2.0.0/spec.md),
 [corrected-content policy](docs/corrected-content-policy-2026-09-07.md), and
-release notes for [2.1.0](RELEASE_NOTES-2.1.0.md) and [2.0.0](RELEASE_NOTES-2.0.0.md).
+release notes for [3.0.0](RELEASE_NOTES-3.0.0.md) and [2.0.0](RELEASE_NOTES-2.0.0.md).
 
 Canonical site: https://guidecheck.org/
 Verifier: https://guidecheck.org/verify
@@ -246,6 +246,7 @@ deployment that executes a Level 4 guide.
 
 - The local reference CLI (`scripts/guidecheck_verify.py`, or `guidecheck verify` from Homebrew) evaluates Levels 1 through 3 from local bytes and never executes guide content.
 - The hosted verifier at https://guidecheck.org/verify is a preview that fetches a guide by URL and applies the same Level 1 to 3 checks.
+- Both block a guide by default when it was evaluated under a profile older than 2.0.0 or is below Level 3.
 - Neither verifier awards Level 4 today: the local CLI cannot fetch independent evidence, and the hosted verifier reports declared anchors as unverified.
 - Neither claims Level 5, which needs a conformant assistant runtime.
 - Installation, Level 4 evidence checks, hosted limits and telemetry, and the local eval suite are in [docs/verifier-scope.md](docs/verifier-scope.md).
@@ -297,9 +298,9 @@ https://guidecheck.org/
 
 ## Status
 
-The current release is 2.1.0, which evaluates the latest released profile,
+The current release is 3.0.0, which evaluates the latest released profile,
 2.0.0. Profile 1.0.0 remains supported as a prior release, and legacy profiles
-remain supported. See `RELEASE_NOTES-2.1.0.md`, `RELEASE_NOTES-2.0.0.md` and
+remain supported. See `RELEASE_NOTES-3.0.0.md`, `RELEASE_NOTES-2.0.0.md` and
 `CHANGELOG.md`.
 
 This is an early-stage open standard. The most useful feedback right now is

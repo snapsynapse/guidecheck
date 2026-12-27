@@ -15,9 +15,10 @@ Verifier work is split by evaluation mode. Two verifiers exist:
   Level 4 evidence but does not verify it, because the guide names where its
   anchors live and nothing binds them to the checked host, so it caps the
   achieved level at 3 and reports `anchor.hosted.unverified`. The hosted
-  verifier also accepts optional
-  agent category and expected-level inputs so product telemetry can show where
-  specific agent families routinely miss expected conformance levels.
+  verifier also accepts an optional required level, which changes the verdict
+  (Level 3 when omitted), and an optional agent category. Both are kept in
+  product telemetry, which can show where specific agent families routinely miss
+  a required level.
 
 Both verifiers:
 
@@ -28,6 +29,12 @@ Both verifiers:
 - check Level 3 metadata, required sections, action blocks, approval gates,
   command restrictions, prohibited patterns, status, and staleness
 - emit machine-readable verifier output plus the compact human-readable report
+- block the guide by default when it was evaluated under a profile older than
+  2.0.0 (`gate.profile-superseded`) or achieved less than Level 3
+  (`gate.level-not-met`). A caller changes this by naming a version or a level;
+  only the local CLI has `--allow-legacy`, which turns the default off
+- refuse a file over the 8192-byte guide limit before a legacy or 1.0.0
+  evaluator reads it
 
 Both verifiers check Level 4 sidecar manifests plus guide hash and byte-count
 matches. The local reference CLI accepts local independent-anchor evidence with
@@ -50,14 +57,16 @@ plus `Runtime readiness: Level 5-ready`. Avoid `Level 4 of 5`, `almost Level
 Version selection: the software version is separate from a guide's declared
 profile version. The guide's own bytes select the evaluation policy, and
 `--require-profile-version` only asserts compatibility; it never reinterprets
-legacy bytes. Frozen legacy and 1.0.0 evaluations and the 0.7.1 self-guide stay
+legacy bytes. Naming a version also accepts it in place of the default 2.0.0.
+Frozen legacy and 1.0.0 evaluations and the 0.7.1 self-guide stay
 intact.
 
-Run the local reference verifier from a checkout with:
+Run the local reference verifier from a checkout on GuideCheck's own guide,
+which declares 0.7.1 and is blocked unless that version is named:
 
 Literal
 ```bash
-python3 scripts/guidecheck_verify.py assistant-guide.txt --pretty
+python3 scripts/guidecheck_verify.py assistant-guide.txt --require-profile-version 0.7.1 --pretty
 ```
 Or install it via Homebrew (macOS and Linux). The formula provides
 `guidecheck` (the `verify` and `scan` commands) and keeps the earlier
@@ -122,12 +131,18 @@ Temporary limitations:
   same host, or between a host and its `www.` form; any other redirect,
   including to another subdomain of the same site, is refused as
   `cross-host-redirect`. Publish a guide at the URL it is verified from
+- the hosted verifier reports every connection failure (name lookup, connect,
+  TLS, timeout, read) as `fetch-failed`, so its answers do not show which hosts
+  exist or listen
+- DNSSEC status is not checked, reported or relied on
+- wording checks match listed phrases. A guide with no wording finding has not
+  been shown to be free of misleading text
 - no Level 5 runtime conformance claim; Level 5 remains out of scope for the
   reference verifier
 
 Hosted verifier product telemetry is intentionally limited. It records target
 host, whether the path was the standard well-known path or a custom path,
-selected agent category, expected level, achieved level, outcome, failure
+selected agent category, required level, achieved level, outcome, failure
 category, and coarse duration. It does not store full submitted URLs, query
 strings, prompts, model responses, IP addresses, or stable visitor identifiers
 as product telemetry. Vercel may keep standard short-lived request logs for
