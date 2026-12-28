@@ -109,6 +109,9 @@ class DeterministicChannelTests(unittest.TestCase):
             with redirect_stdout(io.StringIO()) as out:
                 gs.print_report(report)
             self.assertIn("not UTF-8", out.getvalue())
+        cut = "caf\u00e9".encode()[:-1]
+        self.assertTrue(gs.scan_bytes(cut, "x").undecodable)
+        self.assertFalse(gs.scan_bytes(cut, "x", truncated=True).undecodable)
         self.assertFalse(gs.scan_bytes("caf\u00e9\n".encode(), "x").incomplete)
 
     def test_a_script_does_not_excuse_a_payload_beside_it(self):
@@ -161,7 +164,8 @@ class DeterministicChannelTests(unittest.TestCase):
         for body in (
             'meta:\n# note: |\n  description: "\\u202e x"', '# e.g.: \'x\ndescription: "\\u202e"', 'name: x, \'y\ndescription: "\\u202e"',
             'description: "Steps: |\n  \\u202e evil"', 'description: !!str "\\u202e"', 'description: &a "\\u202e"',
-            'a: foo\n  \'x\nb: "\\u202e"', '- a: |\n    t "\n  b: "\\u202e"', '[foo\n \'x, "\\u202e"]', 'a: "x"\r\nb: "\\u202e"\r',
+            '"name": x\ndescription: "\\u202e"', '- "k": x\n  b: "\\u202e"', 'a: &a\n b: "\\u202e"', '- !t\n  - "\\u202e"',
+            '&y a: |\n  t\nb: "\\u202e"', "'k' : x\nb: \"\\u202e\"", 'a: foo\n  \'x\nb: "\\u202e"', '- a: |\n    t "\n  b: "\\u202e"', '[foo\n \'x, "\\u202e"]', 'a: "x"\r\nb: "\\u202e"\r',
         ):
             with self.subTest(body=body):
                 self.assertTrue(self.ids(f"---\n{body}\n---\n"))

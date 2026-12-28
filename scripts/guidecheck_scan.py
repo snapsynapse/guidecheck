@@ -560,7 +560,7 @@ def _escaped_strings(text: str):
                     yield match.start(), decoded
 
 
-_YAML_PROPERTY_RE = re.compile(r"(?:[!&][^\s\[\]{},]*[ \t]+)+")
+_YAML_PROPERTY_RE = re.compile(r"(?:[!&][^\s\[\]{},]*(?:[ \t]+|(?=[\r\n]|\Z)))+")
 _YAML_DOUBLE_RE = re.compile(r'"(?P<value>(?:[^"\\]|\\.)*)(?:"|\\?\Z)', re.DOTALL)
 _YAML_SINGLE_RE = re.compile(r"'(?:[^']|'')*'")
 _YAML_BLOCK_RE = re.compile(r"[|>][0-9+\-]{0,2}[ \t]*(?:#[^\n]*)?\r?(?:\n|\Z)")
@@ -600,6 +600,7 @@ def _escaped_yaml_strings(text: str, start: int, end: int):
     owner = -1  # column of the key or dash the current value belongs to
     plain = False  # inside a plain scalar that may continue on the next line
     single_closes = True
+    node = (-1, 0)  # where a tag or anchor ended, and the column it began at
     while position < size:
         ch = body[position]
         if ch == "\n":
@@ -646,11 +647,14 @@ def _escaped_yaml_strings(text: str, start: int, end: int):
             continue
         properties = _YAML_PROPERTY_RE.match(body, position)
         if properties:
+            node = (properties.end(), position - line_start)
             position = properties.end()
             continue
         if ch == '"':
             match = _YAML_DOUBLE_RE.match(body, position)
             raw = match.group("value")
+            if not depth and body[match.end():match.end() + 80].lstrip(" \t")[:1] == ":":
+                owner = node[1] if node[0] == position else position - line_start
             if "\\" in raw:
                 yield start + match.start("value"), _decode_yaml_string(_fold_yaml_lines(raw))
             position = match.end()
@@ -660,6 +664,8 @@ def _escaped_yaml_strings(text: str, start: int, end: int):
         if ch == "'" and single_closes:
             match = _YAML_SINGLE_RE.match(body, position)
             if match:
+                if not depth and body[match.end():match.end() + 80].lstrip(" \t")[:1] == ":":
+                    owner = node[1] if node[0] == position else position - line_start
                 position = match.end()
                 newline = body.rfind("\n", match.start(), position)
                 line_start = newline + 1 if newline >= 0 else line_start
@@ -678,7 +684,7 @@ def _escaped_yaml_strings(text: str, start: int, end: int):
                 return
             continue
         # A plain scalar, which may turn out to be a key.
-        column = position - line_start
+        column = node[1] if node[0] == position else position - line_start
         match = (_YAML_PLAIN_FLOW_RE if depth else _YAML_PLAIN_RE).search(body, position)
         if match is None:
             return
@@ -713,7 +719,7 @@ def scan_text(text: str, surface: str) -> list[ScanFinding]:
     return findings
 
 
-def scan_bytes(data: bytes, surface: str) -> SurfaceReport:
+def scan_bytes(data: bytes, surface: str, *, truncated: bool = False) -> SurfaceReport:
     digest = hashlib.sha256(data).hexdigest()
     if b"\x00" in data:
         return SurfaceReport(
@@ -726,8 +732,10 @@ def scan_bytes(data: bytes, surface: str) -> SurfaceReport:
     # one (0x9B starts an escape sequence), so the surface cannot be clean.
     try:
         text, undecodable = data.decode("utf-8"), False
-    except UnicodeDecodeError:
-        text, undecodable = data.decode("utf-8", errors="ignore"), True
+    except UnicodeDecodeError as exc:
+        text = data.decode("utf-8", errors="ignore")
+        # A cut at the size limit can fall inside a character.
+        undecodable = not (truncated and exc.reason == "unexpected end of data" and exc.end == len(data))
     return SurfaceReport(
         surface=surface, sha256=digest, size=len(data), findings=scan_text(text, surface),
         visible_non_ascii=sum(1 for _ in VISIBLE_NON_ASCII_RE.finditer(text)), undecodable=undecodable,
@@ -740,7 +748,7 @@ def scan_file(path: Path, surface: str | None = None) -> SurfaceReport:
     with path.open("rb") as handle:
         data = handle.read(MAX_LOCAL_BYTES + 1)
     truncated = len(data) > MAX_LOCAL_BYTES
-    report = scan_bytes(data[:MAX_LOCAL_BYTES], surface or str(path))
+    report = scan_bytes(data[:MAX_LOCAL_BYTES], surface or str(path), truncated=truncated)
     report.truncated = truncated
     return report
 

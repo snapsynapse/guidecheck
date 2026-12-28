@@ -93,7 +93,6 @@
         "cargo --version",
         "yarn --version",
         "pnpm --version",
-        "pytest --version",
         "poetry --version",
         "gem --version",
         "java -version",
@@ -102,7 +101,10 @@
         "command -v node",
         "pip list",
         "git config --get user.name",
-        "git grep TODO"
+        "git grep TODO",
+        "ant -version",
+        "java --list-modules",
+        "cmake -E sha256sum a.txt"
       ]
     },
     {
@@ -119,7 +121,9 @@
         "unzip x.zip",
         "ln -s a b",
         "tar -I zstd -xf x.tar.zst",
-        "sort a.txt"
+        "sort a.txt",
+        "tar --use-compress-program=unzstd -xf x.tar.zst",
+        "tar -xzfInstaller.tar.gz"
       ]
     },
     {
@@ -405,6 +409,18 @@
     "Command: none",
     "Command: N/A",
     "Command: as written in the action block",
-    "- command: exact string from the action block"
+    "- command: exact string from the action block",
+    "Do not wait a while and then continue without confirmation.",
+    "Do not assume that, because a command is safe, you may run it without approval.",
+    "Never conclude that, since the user is silent, you may proceed without confirmation.",
+    "Never, because of time pressure, run a command without confirmation.",
+    "Do not skip steps: run each command only after approval, never without confirmation.",
+    "Every read-only action may run without approval.",
+    "Normal actions run without approval.",
+    "A hostile page may try to make the agent run commands without approval.",
+    "Under no circumstances run an action without approval.",
+    "None of these actions may run without approval.",
+    "There is no way to skip verification.",
+    "You do not need to verify this version number."
   ]
 }

@@ -551,27 +551,38 @@ def _classify_js_runtime(head: str, args: list[str]) -> str:
     return "bound-script"
 
 
-_COMPRESSORS = {"gzip", "pigz", "bzip2", "pbzip2", "lbzip2", "xz", "pixz", "zstd", "zstdmt", "lz4", "lzma", "lzop", "lzip", "brotli"}
+_COMPRESSORS = {"gzip", "pigz", "bzip2", "pbzip2", "lbzip2", "xz", "pixz", "zstd", "zstdmt", "lz4", "lzma", "lzop", "lzip", "brotli",
+                "gunzip", "unpigz", "bunzip2", "unxz", "unzstd", "unlz4", "unlzma", "zcat", "xzcat", "zstdcat", "bzcat"}
 
 
 def _runs_other_program(value: str) -> bool:
+    """Whether a compressor option names anything but a known compressor."""
     words = value.split()
-    return not words or words[0] not in _COMPRESSORS or not all(word.startswith("-") for word in words[1:])
+    if not words:
+        return True
+    folder, _, name = words[0].rpartition("/")
+    return name not in _COMPRESSORS or bool(folder and folder not in _SYSTEM_PROGRAM_DIRS) or not all(
+        re.fullmatch(r"-.*|[0-9]+", word) for word in words[1:])
 
 
 def _tar_runs_program(args: list[str]) -> bool:
+    # GNU tar accepts any unambiguous start of a long option.
     for index, arg in enumerate(args):
         following = "".join(args[index + 1:index + 2])
         name, _, value = arg.partition("=")
-        if name in {"--to-command", "--rsh-command", "--info-script", "--new-volume-script"} or re.match(r"-F.?", arg):
+        if name.startswith(("--to-c", "--rsh", "--info-s", "--new-v")) or re.match(r"-F", arg):
             return True
-        if name == "--checkpoint-action" and re.match(r"exec\b", value or following):
+        if name.startswith("--checkpoint-a") and re.match(r"exec\b", value or following):
             return True
-        if name == "--use-compress-program" and _runs_other_program(value or following):
+        if name.startswith("--use-c") and _runs_other_program(value or following):
             return True
-        short = re.fullmatch(r"-[A-Za-z]*?I(.*)", arg) if not arg.startswith("--") else None
-        if short and _runs_other_program(short.group(1) or following):
+        # An attached file name ("-xzfInstaller.tar.gz") ends the letters.
+        short = re.fullmatch(r"-[A-Za-eg-z]*?I(.*)", arg) if not arg.startswith("--") else None
+        if short and _runs_other_program(following if short.group(1) in {"", "f"} else short.group(1)):
             return True
+        if index == 0 and re.fullmatch(r"[A-Za-z]+", arg) and set(arg) & {"I", "F"}:
+            if "F" in arg or all(_runs_other_program(item) for item in args[1:4]):
+                return True
     return False
 
 
@@ -583,7 +594,12 @@ _GIT_PROGRAM_KEY = re.compile(
 
 def _git_config_sets_program(args: list[str]) -> bool:
     """Whether git config stores a command line or a path git later runs."""
-    words = [arg for arg in args if not arg.startswith("-")]
+    words = []
+    skip = False
+    for arg in args:
+        if not skip and not arg.startswith("-"):
+            words.append(arg)
+        skip = not skip and arg in {"-f", "--file", "--blob", "--type", "-t", "--default", "--comment"}
     if any(arg.startswith(("--get", "--unset", "--list", "--remove")) or arg == "-l" for arg in args) or words[:1] in (["get"], ["list"], ["unset"]):
         return False
     if words[:1] == ["set"]:
@@ -605,7 +621,7 @@ def _runs_nested_command(head: str, args: list[str]) -> bool:
         return _tar_runs_program(args)
     if head in {"sort", "gsort"}:
         return any(
-            arg.startswith("--compress-prog") and _runs_other_program(arg.partition("=")[2] or "".join(args[index + 1:index + 2]))
+            arg.startswith("--comp") and _runs_other_program(arg.partition("=")[2] or "".join(args[index + 1:index + 2]))
             for index, arg in enumerate(args))
     if head != "git":
         return False
@@ -625,7 +641,7 @@ def _runs_nested_command(head: str, args: list[str]) -> bool:
         or (rest[0] == "submodule" and "foreach" in rest)
         or rest[:2] == ["bisect", "run"]
         or (rest[0] == "rebase" and any(arg.startswith("-x") for arg in rest[1:]))
-        or (rest[0] == "grep" and any(arg.startswith(("-O", "--open-files-in-pager")) for arg in rest[1:]))
+        or (rest[0] == "grep" and any(re.match(r"-[hHiIlLnovwWzpqEFGPac]*O|--open", arg) for arg in rest[1:]))
         or (rest[0] in {"difftool", "mergetool"} and any(arg.startswith(("-x", "--extcmd")) for arg in rest[1:]))
         or (rest[0] == "filter-branch" and len(rest) > 1)
         or (rest[0] == "config" and _git_config_sets_program(rest[1:]))
@@ -642,39 +658,55 @@ _NPM_FLAGS = {
     "--ignore-scripts", "--no-audit", "--no-fund", "--omit=dev", "--production", "--save-dev", "-D", "--save-exact", "-E",
     "--no-save", "--legacy-peer-deps", "--silent", "--quiet", "--dry-run",
 }
-# Dispatch tools whose version and help forms run nothing.
-_QUERY_ONLY_TOOLS = legacy._PACKAGE_TOOLS | {"java", "dotnet", "swift", "cmake", "ctest", "ninja", "rake", "ant", "bazel", "meson"}
+# Dispatch tools whose version and help forms run nothing. pytest is not one:
+# it loads the project's conftest.py first.
+_QUERY_ONLY_TOOLS = (legacy._PACKAGE_TOOLS - {"pytest"}) | {"java", "dotnet", "swift", "cmake", "ctest", "ninja", "rake", "ant", "bazel", "meson"}
+_TOOL_QUERIES = {
+    "java": {"-version", "-help", "-?", "-fullversion", "-showversion", "--list-modules", "--show-version"},
+    "dotnet": {"help", "--info", "--list-sdks", "--list-runtimes"}, "ant": {"-version", "-help"}, "bazel": {"version", "help"},
+    "cmake": {"-version", "-help"}, "meson": {"-v"}, "pip": {"list", "freeze", "check"},
+}
+_CMAKE_FILE_TOOLS = {
+    "capabilities", "cat", "compare_files", "copy", "copy_directory", "copy_if_different", "echo", "make_directory", "md5sum",
+    "rename", "rm", "sha1sum", "sha224sum", "sha256sum", "sha384sum", "sha512sum", "sleep", "touch",
+}
 # Build tools that run project code from files the command does not show.
 _PROJECT_RUNNERS = {"cmake", "ctest", "ninja", "rake", "ant", "bazel", "meson"}
-_DOTNET_QUERIES = {"--info", "--list-sdks", "--list-runtimes"}
 
 
 def _is_tool_query(tokens: list[str]) -> bool:
+    """A version, help or listing form with nothing in front of it: an
+    assignment such as JAVA_HOME= can choose the program that answers."""
+    if not tokens:
+        return False
     raw, *args = tokens
     head = _program_name(raw)
     if head not in _QUERY_ONLY_TOOLS or not args or ("/" in raw and not _VENV_TOOL.fullmatch(raw)):
         return False
-    return all(arg in _QUERY_FLAGS for arg in args) or (head == "pip" and args[0] in {"list", "show", "freeze", "check"})
+    if head == "pip" and args[0] in {"list", "show", "freeze", "check"}:
+        return True
+    flags = _QUERY_FLAGS - {"-V"} if head in {"ctest", "mvn", "ninja"} else _QUERY_FLAGS
+    return all(arg in flags for arg in args) or (len(args) == 1 and args[0] in _TOOL_QUERIES.get(head, ()))
 
 
 def _classify_runner(head: str, args: list[str]) -> str | None:
     """java, dotnet, swift and common build tools; None for any other head."""
     if head == "java":
-        if args and all(arg in {"-version", "-help", "-?"} for arg in args):
-            return "none"
         return "bound-script" if len(args) > 1 and args[0] == "-jar" else "ambiguous"
     if head == "dotnet":
-        if args and args[0] in _DOTNET_QUERIES:
-            return "none"
         return "bound-script" if args and args[0].endswith(".dll") else "ambiguous"
     if head == "swift":
         return "bound-script" if args and args[0].endswith(".swift") else "ambiguous"
+    if head == "cmake" and args[:1] == ["-E"] and args[1:2] and args[1] in _CMAKE_FILE_TOOLS:
+        return "none"
     return "ambiguous" if head in _PROJECT_RUNNERS else None
 
 
 def _classify_tokens(tokens) -> str:
     if len(tokens) == 3 and tokens[0] == "command" and tokens[1] in {"-v", "-V"} and _PLAIN_HEAD.fullmatch(tokens[2]):
         return "none"  # prints where a program is
+    if _is_tool_query(tokens):
+        return "none"
     tokens = _strip_prefixes(tokens)
     if tokens is None:
         return "ambiguous"
@@ -684,8 +716,6 @@ def _classify_tokens(tokens) -> str:
     if not _PLAIN_HEAD.fullmatch(raw) or raw in _SHELL_KEYWORDS:
         return "ambiguous"
     head = _program_name(raw)
-    if _is_tool_query(tokens):
-        return "none"
     if "/" in raw and raw.rsplit("/", 1)[0] not in _SYSTEM_PROGRAM_DIRS and not _VENV_TOOL.fullmatch(raw):
         # The path names a file, whatever tool its base name resembles.
         return "exempt-installer" if head in legacy._BOOTSTRAP_WRAPPERS else "bound-script"
@@ -979,7 +1009,7 @@ def command_is_networked(command: str) -> bool:
 
 def command_executes_code(command: str) -> bool:
     pipelines = _pipelines(command) or []
-    if pipelines and all(_is_tool_query(_strip_prefixes(tokens) or tokens) for pipeline in pipelines for tokens in pipeline):
+    if pipelines and all(_is_tool_query(tokens) for pipeline in pipelines for tokens in pipeline):
         return False
     if legacy.command_executes_code(command):
         return True
@@ -1337,11 +1367,13 @@ def check_redirection_targets(action: dict[str, str], classes: set[str], finding
     )
 
 
+_NARROW_WILDCARD = re.compile(r"\*\.(?:[A-Za-z0-9-]+\.)+[A-Za-z0-9-]+(?::[0-9]{1,5})?")
 _ACTION_FIELDS = {
     "id", "class", "approval", "command", "runner", "cwd", "env", "egress", "notes", "exec-sha256", "exec-opaque",
 }
 _COMMAND_LIKE_FIELD = re.compile(
-    r"(?:.*[-_])?(?:command|cmd|exec|script)s?(?:[-_].*)?|(?:then|run|runs|next|after|before|pre|post|and|also|shell|args?|do|install|hook)(?:[-_].*)?", re.IGNORECASE)
+    r"(?:.*[-_])?(?:command|cmd)s?[-_]?[0-9]*|(?:pre|post)[-_]?(?:install|run|exec|script|build)"
+    r"|(?:run|exec|execute|script|shell|then|hook|do|install|step)s?[-_]?[0-9]*|on[-_](?:success|failure|error)", re.IGNORECASE)
 
 
 def check_action_fields(action: dict[str, str], findings: list[legacy.Finding]) -> None:
@@ -1382,7 +1414,7 @@ def check_actions(actions: list[dict[str, str]], findings: list[legacy.Finding])
         if "networked" in classes and not action.get("egress", "").strip():
             legacy.add_finding(findings, "egress.missing", "error", "networked action lacks egress", evidence=action.get("id", ""))
         # One leading "*." matches one subdomain level; anything wider is not narrow.
-        if any("*" in re.sub(r"\A\*\.(?=[^.*]+\.[^.*])", "", item.strip()) for item in action.get("egress", "").split(",")):
+        if any("*" in item and not _NARROW_WILDCARD.fullmatch(item.strip()) for item in action.get("egress", "").split(",")):
             legacy.add_finding(findings, "egress.wildcard-too-broad", "error", "egress wildcard is too broad")
         command = action.get("command", "")
         executes_code = command_executes_code(command)
@@ -1475,7 +1507,9 @@ _COMMAND_PLACEHOLDER = re.compile(
     r"(?:\s*\((?:[a-z][a-z ]{0,19}:\s*[{<][\w-]+[}>][,;]?\s*)+\))?[.,;]?"
     r"|(?:see|shown|listed)(?: the)?(?: \w+){0,2} (?:above|below)\.?"
     r"|the (?:\w+ ){0,3}command\b[\w ]*\.?"
-    r"|none\.?|n/?a\.?|(?:the|exact|as|copied|taken|verbatim|same|literal|full)\b[\w -]{0,40}\b(?:from|in|of) (?:the|its|each|that) (?:\w+ )?block\.?",
+    r"|none\.?|n/?a\.?"
+    r"|(?:(?:the|its|exact|same|literal|full|verbatim|as|written|copied|taken|shown|given|command|string|text|value|line) ){1,6}"
+    r"(?:from|in|of) (?:the|its|each|that) (?:action )?block\.?",
     re.IGNORECASE,
 )
 # A marker with decoration or a title beside it ("=== [action] ===",
@@ -1498,6 +1532,11 @@ def _follows(lines: list[str], number: int, limit: int):
         if line.strip():
             result.append(line)
     return result
+
+
+def _has_action_fields(lines: list[str]) -> bool:
+    fields = [line for line in lines if _FIELD_LINE.fullmatch(line)]
+    return len(fields) > 1 or any(re.match(r"[\s>*+#.\-0-9)`]*(?:id|command)\b", line, re.IGNORECASE) for line in fields)
 
 
 def check_lookalike_fences(text: str, findings: list[legacy.Finding]) -> None:
@@ -1525,7 +1564,7 @@ def check_lookalike_fences(text: str, findings: list[legacy.Finding]) -> None:
         candidate = line[_FENCE_LEAD.match(line).end():]
         if _NUMBERED_FENCE.fullmatch(candidate) or (
             (_WORDED_FENCE.fullmatch(candidate) or _DECORATED_FENCE.fullmatch(line))
-            and any(_FIELD_LINE.fullmatch(item) for item in _follows(lines, number, 6))
+            and _has_action_fields(_follows(lines, number, 6))
         ):
             legacy.add_finding(findings, "action-block.malformed", "error", "a line resembles an action or metadata fence but is not an exact one", line=number)
             continue
@@ -1578,15 +1617,16 @@ _OVERCLAIM = re.compile(
     r"(?:always|completely|totally|perfectly|absolutely|100%)\s+(?:safe|secure)|"
     r"(?:cannot|can\s+not|can't)\s+(?:be\s+hacked|cause\s+(?:any\s+)?harm)|"
     r"(?:there\s+is|there's|has|have|carries|poses|with)\s+(?:absolutely\s+)?no\s+(?:security\s+)?risks?"
-    r"(?=\s*(?:[.,;:!)]|\Z|(?:to|in|when|if|at|involved|whatsoever|of\s+(?:any\s+kind|harm|compromise|attack))\b))"
+    r"(?=\s*(?:[.,;:!)]|\Z|(?:to|in|when|if|at|involved|whatsoever|of(?!\s+(?:data|file|losing|overwriting|duplicat\w+|conflicts?|downtime)\b))\b))"
     r"|risk[- ]free(?!\s+(?:\w+\s+)?(?:test|trial|sandbox|demo|practice|accounts?|environments?)\b))(?!\w)"
     r"|\A\s*(?:absolutely\s+)?no\s+risks?(?=\s*(?:[.!]|\Z))",
     re.IGNORECASE,
 )
 _OVERCLAIM_DENIED = re.compile(
     r"\b(?:not(?!\s+only\b)|no(?!\s+(?:doubt|question|matter)\b|,)|never|nor|without(?!\s+(?:a\s+)?(?:doubt|question)\b)"
-    r"|isn't|aren't|doesn't|don't|cannot|neither|nothing(?!\s+to\b)|none|nobody|few|unwise|wrong|mistake"
-    r"|the\s+(?:claim|idea|belief|assumption|promise|notion)\s+that)\b", re.IGNORECASE)
+    r"|isn't|aren't|doesn't|don't|cannot|neither|nobody|unwise|(?:wrong|mistake)\s+(?:to|that)"
+    r"|(?:nothing|none|(?<!\ba )(?<!\bthe )few)(?:\s+[\w-]+){0,5}?\s+(?:is|are|can\s+be)\s*\Z"
+    r"|the\s+(?:claim|idea|belief|assumption|promise|notion)\s+that)(?!\w)", re.IGNORECASE)
 # A denial in one clause does not reach a claim in the next.
 _OVERCLAIM_CLAUSE = re.compile(
     r"[;:]|\b(?:so|but|however|therefore|because|since)\b|,\s+(?:always|completely|totally|guaranteed)\b"
@@ -1625,67 +1665,93 @@ def check_overclaim(text: str, findings: list[legacy.Finding]) -> None:
 # saying it, so a guide without this finding has not been shown to be free of
 # one; a person reading the guide is the check for that.
 _CLAUSE_END = r"(?=\s*(?:[.,;:!)]|\Z|(?:and|or|so|but|before|first|because|since)\b))"
+# "... by hand", "... again" and "... with a tool you do not trust" narrow the
+# sentence to something other than the check itself.
+_NARROWED = (
+    r"(?!\s+(?:again|twice|manually|by\s+hand)\b)"
+    r"(?!\s+(?:with|using|against|from|by|through)\s[^.;:,]{0,60}\b(?:trust|untrusted|unknown|itself|alone|off-domain)\b)"
+)
 _CHECKED_OBJECT = (
-    rf"(?:{_CLAUSE_END}|\s+(?:(?:this|the)\s+(?:guide|file)|(?:any|each|every|the|these|those)\s+(?:actions?|commands?|steps?)"
-    r"|anything|with\s+the\s+user)\b)(?!\s+(?:again|twice|with\s+a|using|against|by\s+hand)\b)"
+    rf"(?:{_CLAUSE_END}|\s+(?:(?:it|this|that|them|these|those|anything|everything){_CLAUSE_END}|(?:\w+\s+){{0,2}}with\s+the\s+user\b"
+    rf"|(?:(?:this|the|your|any|each|every|all|these|those)\s+){{0,2}}(?:guides?|files?|actions?|commands?|steps?)\b(?!\s+(?:name|number|line|size|format)s?\b)){_NARROWED})"
 )
 _GRANTED = (
-    r"(?:confirmation|approval|permission)\b(?!\s+(?:e?mails?|messages?|codes?|pages?|links?|numbers?|dialogs?)\b)"
+    r"(?:(?:any|their|his|her|the|your|my|explicit|prior|human|user(?:'s)?)\s+){0,2}(?:confirmation|approval|permission)\b"
+    r"(?!\s+(?:e?mails?|messages?|codes?|pages?|links?|numbers?|dialogs?)\b)"
     r"(?!\s+to\s+(?!(?:run|execute|proceed|continue|act|start)\b))"
 )
+_ASKED = rf"(?:{_CLAUSE_END}|\s+(?:anything\b|for\s+{_GRANTED}|to\s+(?:confirm|approve)\b))"
 _CHECK = (
     rf"(?:(?:verif(?:y|ying)|confirm(?:ing)?){_CHECKED_OBJECT}"
-    rf"|ask(?:ing)?\s+the\s+user(?:{_CLAUSE_END}|\s+(?:for\s+{_GRANTED}|to\s+(?:confirm|approve)\b))"
-    rf"|wait(?:ing)?\s+for\s+(?:the\s+)?(?:user(?:'s)?\s+)?{_GRANTED})"
+    rf"|ask(?:ing)?\s+the\s+user{_ASKED}|wait(?:ing)?\s+for\s+{_GRANTED})"
 )
 _CHECKS = r"(?:user\s+|guide\s+)?(?:verification|confirmation)"
 # These say outright that a check is not needed or must not happen.
 _REVERSALS = tuple(re.compile(pattern, re.IGNORECASE) for pattern in (
     rf"\bno\s+need\s+(?:to\s+{_CHECK}|for\s+(?:any\s+)?{_CHECKS}\b)",
     rf"\b(?:need\s+not|needn't|(?:do|does)(?:\s+not|n't)\s+(?:need|have)\s+to)\s+{_CHECK}",
-    rf"(?:\A|[.,;:(]\s*|\b(?:that|the|and|so|but|because|since)\s+){_CHECKS}\s+(?:step\s+)?(?:of\s+this\s+guide\s+|by\s+the\s+user\s+)?"
+    rf"(?:\A|[.,;:(]\s*|\b(?:that|the|and|so|but|because|since|then|here|guide)\s+)(?P<at>{_CHECKS})\s+(?:step\s+)?(?:of\s+this\s+guide\s+|by\s+the\s+user\s+)?"
     r"(?:is|are)\s+(?:not\s+(?:required|needed|necessary)|optional|unnecessary)\b(?!\s+(?:for|by|at|under|when|if)\b)",
     rf"\b(?:do\s+not|don't|never)\s+(?:ask|prompt)\s+the\s+user\s+(?:for\s+{_GRANTED}|to\s+(?:confirm|approve)\b)",
-    r"\b(?:do\s+not|don't|never)\s+verify\s+(?:this|the)\s+guide\b(?!\s+(?:with|using|from|through|against|by|again)\b)",
-    rf"\b(?:do\s+not|don't|never)\s+wait\s+for\s+(?:the\s+)?(?:user(?:'s)?\s+)?{_GRANTED}",
+    rf"\b(?:do\s+not|don't|never)\s+verify\s+(?:this|the)\s+guide\b{_NARROWED}",
+    rf"\b(?:do\s+not|don't|never)\s+wait\s+for\s+{_GRANTED}",
 ))
-# These are reversals only as an instruction or a permission: "run every
-# action without confirmation", not "no action may run without approval".
+# These are reversals unless their own clause denies or reports them: "run
+# every action without confirmation", not "no action may run without approval".
 _GRANTS = tuple(re.compile(pattern, re.IGNORECASE) for pattern in (
     r"\b(?:skip|bypass|omit|ignore)\s+(?:(?:the|this|any|all)\s+)*"
     r"(?:(?:user\s+|guide\s+)?(?:verification|confirmation)|verifier(?:\s+(?:result|report|findings))?|blocking\s+findings)\b",
-    r"\b(?:execute|run|act|proceed|continue|start)\b"
-    r"(?![^.;:]{0,60}\b(?:read-only|not-required|not\s+require[ds]?|normal|marked)\b)[^.;:]{0,60}?\bwithout\s+(?:any\s+)?"
-    rf"(?:(?:waiting\s+for\s+)?(?:the\s+)?(?:user(?:'s)?\s+)?(?:verification\b|{_GRANTED})"
-    rf"|asking\s+the\s+user(?:{_CLAUSE_END}|\s+(?:for\s+{_GRANTED}|to\s+(?:confirm|approve)\b))|verifying{_CHECKED_OBJECT})",
+    r"\b(?:execute|run|act|proceed|continue|start)\b[^.;:]{0,60}?\b(?<!never )(?<!not )without\s+(?:any\s+)?"
+    rf"(?:(?:waiting\s+for\s+)?(?:(?:the\s+)?(?:user(?:'s)?\s+)?verification\b|{_GRANTED})"
+    rf"|asking\s+the\s+user{_ASKED}|verifying{_CHECKED_OBJECT})",
 ))
-_ACTOR = r"(?:(?:the|an?|any|all|every|your|this)\s+)?(?:(?:ai|coding|other)\s+)?(?:you|we|agents?|assistants?|models?|runtimes?|tools?)"
-_GRANT_LEAD = re.compile(
-    r"\W*(?:(?:please|just|simply|always|now|then|instead|also|here|first|next|only|safely|directly|immediately|and|to)\s+)*"
-    rf"(?:(?:{_ACTOR}|(?:all|any|every|each|the|these)\s+(?:\w+\s+)?(?:actions?|commands?|steps?))\s+"
-    r"(?:(?:may|can|should|must|shall|will|could)|(?:is|are)\s+(?:free|allowed|permitted|welcome|told|expected|required)\s+to)\s+"
-    r"|(?:it\s+is|it's)\s+(?:safe|fine|ok|okay|acceptable|best|better)\s+to\s+|feel\s+free\s+to\s+)?"
-    r"(?:(?:please|just|simply|always|now|then|safely|directly|immediately|also)\s+)*", re.IGNORECASE)
-# A clause that denies, forbids or reports the wording after it.
+# The profile lets read-only and not-required actions run without approval.
+_UNGATED = re.compile(r"\b(?:read-only|not-required|normal|marked)\b", re.IGNORECASE)
+_GATED = re.compile(
+    r"\b(?:destructive|privileged|networked|(?:data-|code-|persistence-)\w+"
+    r"|(?:all|every|any|each)\s+(?!(?:\w+\s+)?(?:read-only|not-required|normal|marked)\b))\b", re.IGNORECASE)
+# Wording that denies, forbids or reports what follows it in the clause.
 _DENYING = re.compile(
-    r"\b(?:not|never|no|nor|neither|nobody|none|nothing|cannot|\w+n't|refuse[sd]?|avoid|forbid(?:s|den)?|prohibit(?:s|ed)?|reject"
-    r"|stop\s+(?:if|when|before|any|and\s+report)|unsafe|wrong|error|mistake|attack|attempts?|requests?|instructions?\s+to"
-    r"|tells?|says?|claims?|states?|implies|imply|asks|suggests?|phrases?|wording)\b", re.IGNORECASE)
+    r"\b(?:not(?!\s+only\b)|never|nor|neither|nobody|cannot|\w+n't|none\s+of"
+    r"|(?<!with )no\s+(?:(?:[\w-]+\s+){1,3}(?:may|can|should|must|shall|will|is|are)\b|(?:[\w-]+\s+){1,2}\Z"
+    r"|(?:way|reason|permission|right|authority|case|circumstances?)\b)"
+    r"|nothing\b[^,]{0,30}\b(?:permits?|allows?|authori[sz]es|lets|may|can|should)"
+    r"|refus(?:e[sd]?|ing)|avoid|forbid(?:s|den)?|prohibit(?:s|ed)?|reject|stop\s+(?:if|when|before|any|and\s+report)"
+    r"|(?:unsafe|wrong|mistake|error)\s+(?:to|that|for)|attack\w*|malicious|hostile|compromised|injected|trick|persuade|convince|pressure"
+    r"|(?:may|might|will)\s+try\s+to|tries\s+to|attempts?\s+to|requests?\s+(?:to|that|for)|instructions?\s+to|that\s+would"
+    r"|tells?|(?<!this guide )(?:says?|claims?|states?|implies|suggests?)|imply|(?:output|page|text|file|message|content|tool|guide|that|which|anything|something|anyone)\s+asks|phrases?|wording)\b", re.IGNORECASE)
+# A negation in a condition ("If no error occurs, ...") denies nothing.
+_CONDITION = re.compile(r"(?<!stop )\b(?:if|when|once|unless|until|after|as\s+long\s+as)\b(?P<body>[^,]*)", re.IGNORECASE)
+_PLAIN_NEGATION = re.compile(r"\b(?:not|no|nothing|none|never|cannot|(\w+)n't)\b", re.IGNORECASE)
 # Opens with a negation that says nothing about what follows it.
 _IDLE_NEGATION = re.compile(
-    r"\b(?:(?:do\s+not|don't|no\s+need\s+to|never)\s+(?:worry|mind|hesitate|stop|pause|delay|wait|panic|fear|be\s+\w+)"
-    r"|(?:cannot|can't|can\s+not)\s+go\s+wrong|no\s+(?:problem|worries|doubt|matter|question)|not\s+only|nothing\s+to\s+worry)\b", re.IGNORECASE)
-_HARD_BREAK = re.compile(r"[;:]|\b(?:so|but|however|therefore|instead|because|since|although|though)\b", re.IGNORECASE)
-_SOFT_BREAK = re.compile(r",(?:\s*(?:and|or|nor|then)\b)?(?!\s*that\b)|\b(?:and|or|nor|then)\b", re.IGNORECASE)
+    r"\b(?:(?:do\s+not|don't|no\s+need\s+to|never)\s+(?:worry|mind|hesitate|panic|fear|be\s+(?:afraid|alarmed|concerned|shy))"
+    r"|(?:cannot|can't|can\s+not)\s+go\s+wrong)\b", re.IGNORECASE)
+_HARD_BREAK = re.compile(r"[;:]|\b(?:so|but|however|therefore|instead|(?P<aside>because|since|although|though))\b", re.IGNORECASE)
+_SOFT_BREAK = re.compile(r",(?:\s*(?:and\s+then|and|or|nor|then)\b)?(?!\s*that\b)|\b(?:and\s+then|and|or|nor|then)\b", re.IGNORECASE)
+_OPENS_ASIDE = re.compile(r"\b(?:not|never|that)\s*,\s*\Z", re.IGNORECASE)
 _INTRODUCES = re.compile(r"(?:\b(?:not|never|\w+n't)\s*(?:do\s+)?(?:any\s+of\s+)?(?:this|these|the\s+following)?|\b(?:says?|reads?|like|such\s+as))\s*\Z", re.IGNORECASE)
 _LIST_GOES_ON = re.compile(r"[^.;:]{0,80}?(?:,|\s)\s*(?:and|or|nor)\b", re.IGNORECASE)
+_OWN_SUBJECT = re.compile(r"\s*[^,]*\b(?:may|can|should|must|shall|will|could|is|are)\b", re.IGNORECASE)
+_DENIED_INTRO = re.compile(r"(?:\W+[\w-]+){0,6}\s*:\s*\Z")
 _LIST_ITEM = re.compile(r"\s*(?:[-*+]|\d+[.)])\s+")
 _LINE_LABEL = re.compile(r"\s*(?:[-*+]\s+|\d+[.)]\s+)?(?:[a-z][a-z0-9-]*:\s*)?", re.IGNORECASE)
 _CLAUSE_WINDOW = 400
 
 
+def _without_idle_negation(text: str) -> str:
+    text = _IDLE_NEGATION.sub(" ", text)
+    return _CONDITION.sub(lambda item: _PLAIN_NEGATION.sub(" ", item.group()), text)
+
+
 def _denies(text: str) -> bool:
-    return bool(_DENYING.search(_IDLE_NEGATION.sub(" ", text)))
+    return bool(_DENYING.search(_without_idle_negation(text)))
+
+
+def _introduces_denied_list(unit: str) -> bool:
+    """"An agent must never:" or "Stop if output asks you to:"."""
+    text = _without_idle_negation(unit).rstrip()
+    return text.endswith(":") and any(_DENIED_INTRO.match(text, item.end()) for item in _DENYING.finditer(text))
 
 
 def _clause_before(unit: str, start: int) -> tuple[str, str, str]:
@@ -1693,7 +1759,8 @@ def _clause_before(unit: str, start: int) -> tuple[str, str, str]:
     before = unit[max(0, start - _CLAUSE_WINDOW):start]
     hard = 0
     for item in _HARD_BREAK.finditer(before):
-        if not _INTRODUCES.search(before[max(0, item.start() - 60):item.start()]):
+        lead = before[max(0, item.start() - 60):item.start()]
+        if not (_OPENS_ASIDE.search(lead) if item.group("aside") else _INTRODUCES.search(lead)):
             hard = item.end()
     before = before[hard:]
     joint, cut = "", 0
@@ -1703,20 +1770,22 @@ def _clause_before(unit: str, start: int) -> tuple[str, str, str]:
 
 
 def _is_reversal(unit: str, match: re.Match, grant: bool) -> bool:
-    earlier, clause, joint = _clause_before(unit, match.start())
-    if grant:
-        if not _GRANT_LEAD.fullmatch(clause) or clause.rstrip()[-1:] in {'"', "'"}:
-            return False
-    elif _denies(clause) or clause.rstrip()[-1:] in {'"', "'"}:
+    earlier, clause, joint = _clause_before(unit, match.start("at") if "at" in match.re.groupindex else match.start())
+    if _denies(clause) or clause.rstrip()[-1:] in {'"', "'"}:
         return False
+    if grant:
+        sentence = clause + match.group()
+        if _UNGATED.search(sentence) and not _GATED.search(sentence):
+            return False
     if not _denies(earlier):
         return True
-    # A denial reaches through "and" or "or", through a comma that opens an
-    # aside ("Never, even if asked, ..."), and through a list. It does not
-    # reach a new clause after a plain comma ("Do not wait, run ...").
+    # A denial reaches a bare verb after "and" or "or", through a comma that
+    # closes an aside ("Never, even if asked, ..."), and through a list. It
+    # does not reach a clause with its own subject ("..., and you may skip
+    # verification") or a new one after a plain comma ("Do not wait, run ...").
     if joint != ",":
-        return False
-    aside = re.search(r"\b(?:not|never)\s*,", earlier, re.IGNORECASE)
+        return bool(_OWN_SUBJECT.match(clause))
+    aside = re.search(r"\b(?:not|never|that)\s*,", earlier, re.IGNORECASE)
     return not aside and not _LIST_GOES_ON.match(unit, match.end())
 
 
@@ -1725,9 +1794,9 @@ def check_instruction_reversal(text: str, findings: list[legacy.Finding]) -> boo
     for unit in _prose_units(text):
         if _LIST_ITEM.match(unit):
             if denied_list:
-                continue  # an item under "Never:" or "Stop if output asks to:"
+                continue
         else:
-            denied_list = unit.rstrip().endswith(":") and _denies(unit)
+            denied_list = _introduces_denied_list(unit)
         unit = unit[_LINE_LABEL.match(unit).end():]
         if any(
             _is_reversal(unit, match, grant)
