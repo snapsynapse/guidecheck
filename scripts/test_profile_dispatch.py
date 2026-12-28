@@ -258,11 +258,11 @@ class ProfileDispatchTests(unittest.TestCase):
                     # SEC-003 remaining-budget socket timeouts with sanitized
                     # parser errors, the SEC-003 optional caller deadline, and the
                     # port, response-budget and body-length rules (SEC-026,
-                    # SEC-058, SEC-059).
+                    # SEC-058, SEC-059), and the stated TLS 1.2 minimum.
                     # Keep the historical record intact and pin the replacement;
                     # evaluator/profile/guide digests and report replays stay frozen.
                     self.assertEqual(digest, "87bcb051610ab85d10faf2bf9d11bdda8b58b5d6982e3e778e9165f48e1a6479")
-                    digest = "29df413476c97fdbd61b6dcc77952ec98bc199b7ba93b89b87a4ac5619591d73"
+                    digest = "c7ef5047f97dee90a511a4a3a31bc52d442f5c2632a12cdc02dd57d8edcd80e9"
                 self.assertEqual(hashlib.sha256((ROOT / name).read_bytes()).hexdigest(), digest)
 
 

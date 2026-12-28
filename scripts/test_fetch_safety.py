@@ -12,8 +12,10 @@ Run with: make test-fetch-safety
 from __future__ import annotations
 
 import ipaddress
+import ssl
 import sys
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "api"))
@@ -113,7 +115,16 @@ def test_looks_like_html() -> None:
     check("empty body", not hv.looks_like_html(b""))
 
 
+def test_tls_minimum_is_stated() -> None:
+    """The transport sets TLS 1.2 itself, whatever the default context allows."""
+    context = mock.Mock(minimum_version=ssl.TLSVersion.MINIMUM_SUPPORTED)
+    context.wrap_socket.side_effect = lambda raw, server_hostname: context.minimum_version
+    with mock.patch.object(gf.socket, "create_connection"), mock.patch.object(gf.ssl, "create_default_context", return_value=context):
+        check("tls 1.2 minimum set before the handshake", gf._open_tls("example.com", 443, "93.184.216.34") == ssl.TLSVersion.TLSv1_2)
+
+
 def main() -> int:
+    test_tls_minimum_is_stated()
     test_redirect_host_allowed()
     test_ip_blocklist()
     test_scheme_rejection()

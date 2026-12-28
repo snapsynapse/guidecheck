@@ -162,6 +162,8 @@ def _open_tls(host: str, port: int, ip: str, timeout: float = CONNECT_TIMEOUT) -
     """
     raw = socket.create_connection((ip, port), timeout=timeout)
     context = ssl.create_default_context()
+    # Python 3.10 and later default to this; state it so no default lowers it.
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
     try:
         return context.wrap_socket(raw, server_hostname=host)
     except Exception:
