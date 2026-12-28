@@ -39,6 +39,8 @@ is which results the verifiers accept by default.
   1 to 4 with `bad-request`. It used the default before.
 - `guidecheck scan` marks a file with bytes that are not UTF-8 as not fully read,
   and exits 3 when it finds nothing else.
+- The fetcher states TLS 1.2 as its minimum version instead of relying on
+  Python's default, which is the same.
 - The release workflow's `publish` job runs in the `release` environment, so
   required reviewers can be set for it.
 
