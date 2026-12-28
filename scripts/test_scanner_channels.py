@@ -49,7 +49,9 @@ class DeterministicChannelTests(unittest.TestCase):
             found = gs.UNSEEN_RUN_RE.match(ch) is not None
             if expected and not found:
                 missed.append(hex(cp))
-            if found and not expected:
+            # An older Python does not know the newest characters yet.
+            unassigned = unicodedata.category(ch) == "Cn"
+            if found and not expected and not unassigned:
                 wrong.append(hex(cp))
         self.assertEqual((missed[:20], wrong[:20]), ([], []))
 

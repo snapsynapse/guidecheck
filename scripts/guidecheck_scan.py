@@ -37,6 +37,7 @@ import re
 import sys
 import unicodedata
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -260,6 +261,7 @@ _UNSEEN_CODEPOINTS = (
 _UNSEEN_CATEGORIES = {"Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp", "Zs"}
 
 
+@lru_cache(maxsize=4096)
 def _escape_unseen(ch: str) -> str:
     """Return ch, or a visible escape when it would not print as itself."""
     cp = ord(ch)
@@ -295,11 +297,15 @@ def sanitize_excerpt(text: str, limit: int = EVIDENCE_MAX) -> str:
     unassigned code points.
     """
     out: list[str] = []
+    length = 0
     for ch in text:
-        if ch in ("\n", "\r", "\t"):
-            out.append(" ")
-        else:
-            out.append(_escape_unseen(ch))
+        shown = " " if ch in "\n\r\t" else _escape_unseen(ch)
+        if shown == " " and not out:
+            continue
+        out.append(shown)
+        length += len(shown)
+        if length > limit and shown != " ":
+            break  # already longer than the limit, whatever follows
     excerpt = "".join(out).strip()
     if len(excerpt) > limit:
         excerpt = excerpt[: limit - 3] + "..."
