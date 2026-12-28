@@ -20,7 +20,7 @@ notes: Prints local version information only.
 ```
 The action asks for approval, but nothing bounds the code it runs: no inline commands replace it and no valid `exec-sha256` is declared. This is the local reference verifier's compact report for that guide, with a requested gate of Level 3 (the process exited 1):
 ```text
-Verifier: guidecheck-reference-local 2.1.0
+Verifier: guidecheck-reference-local 3.0.0
 Guide: fixtures/profiles/2.0.0/corrected-bound-unpinned/guide.txt
 Profile: 2.0.0 (declared 2.0.0)
 Content policy: corrected-content-1
@@ -31,6 +31,7 @@ SHA-256: 980af0ed73303120f7a9a5d643630b1b02e21579d1578c733174c1445518545c
 Blocking findings: 2
 Warnings: 0
 Hash pinned: no
+Required: Level 3, profile 2.0.0
 Proceed? no
 ```
 
@@ -50,9 +51,9 @@ Conformance checks do not establish that the instructions are safe, the publishe
 
 You need Python 3.10 or later and Git. The core verifier uses only the standard library. This path is a source checkout; it does not assume GuideCheck is published to a package index. Cloning contacts GitHub. Local evaluation reads the named guide as data. It does not execute the guide's actions and does not fetch provenance evidence. The `npm` command in the failing fixture is input data and is never run.
 
-The trial is one lesson under one released profile: reproduce a rejected 2.0.0 guide, read the repair, verify the repaired guide under the same gate, then check your own. The complete JSON reports behind this section, with the exact commit and Python version, are in [docs/readme-trial-evidence-2026-12-04.md](docs/readme-trial-evidence-2026-12-04.md). Your output will differ slightly: `local_evaluation.evaluated_at` is the evaluation time, and the `metadata.last-reviewed.age` info finding counts days from each guide's `last-reviewed` date.
+The trial is one lesson under one released profile: reproduce a rejected 2.0.0 guide, read the repair, verify the repaired guide under the same gate, then check your own. The complete JSON reports behind this section, with the exact commit and Python version, are in [docs/readme-trial-evidence-2026-12-27.md](docs/readme-trial-evidence-2026-12-27.md). Your output will differ slightly: `local_evaluation.evaluated_at` is the evaluation time, and the `metadata.last-reviewed.age` info finding counts days from each guide's `last-reviewed` date.
 
-Step 1. From an empty working directory, clone the source and check out the v2.1.0 release tag. Its verifier reports version 2.1.0 and evaluates released profile 2.0.0. The directory `guidecheck-trial` must not already exist there.
+Step 1. From an empty working directory, clone the source and check out the v3.0.0 release tag. Its verifier reports version 3.0.0 and evaluates released profile 2.0.0. The directory `guidecheck-trial` must not already exist there.
 
 Literal
 ```bash
@@ -64,7 +65,7 @@ cd guidecheck-trial
 ```
 Literal
 ```bash
-git checkout --detach v2.1.0
+git checkout --detach v3.0.0
 ```
 Step 2. Reproduce the known failure. Expect `action.exec-unbounded` as a blocking finding, achieved Level 2, and exit code 1.
 
@@ -78,7 +79,7 @@ Literal
 ```bash
 diff fixtures/profiles/2.0.0/corrected-bound-unpinned/guide.txt examples/2.0.0-corrected-bound-inline/guide.txt
 ```
-Step 4. Verify the repaired guide under the same gate. Expect verifier version 2.1.0, achieved Level 3, no blocking findings, `Proceed? yes`, and exit code 0.
+Step 4. Verify the repaired guide under the same gate. Expect verifier version 3.0.0, achieved Level 3, no blocking findings, `Proceed? yes`, and exit code 0.
 
 Literal
 ```bash
@@ -94,7 +95,7 @@ python3 scripts/guidecheck_verify.py 'GUIDE_PATH' --require-profile-version 2.0.
 ```
 Native exit codes are 0 when the gate is accepted, 1 for blocking findings or a result below the required level, and 2 for handled missing-input or profile-selection errors. Treat operational failures separately from conformance rejection. The experimental `--contract posix-json-v1` selector has different exit semantics; see [docs/cli-contract.md](docs/cli-contract.md) if you are integrating the verifier into another tool.
 
-From release 3.0.0 that gate is the default, in the local CLI and the hosted verifier. A guide evaluated under an older profile is blocked with `gate.profile-superseded`, a guide below Level 3 with `gate.level-not-met`, and the report's `Required:`, `Blocking findings:` and `Proceed?` lines agree. Name the version to accept an older profile on purpose (`--require-profile-version 0.7.1`), name a lower level to accept a guide whose commands were not checked (`--level 2`), or pass `--allow-legacy` to turn the default off, which is also the only way to accept a guide that declares no version. A guide that declares the unreleased draft profile 3.0.0 is refused unless you name that version. A file over 8192 bytes is refused either way. The "Try it" steps above run release 2.1.0, where the gate has to be stated. In every release, state it in automation and gate on the exit code: `--fail-on-warning` changes the exit code and not the report.
+From release 3.0.0 that gate is the default, in the local CLI and the hosted verifier. A guide evaluated under an older profile is blocked with `gate.profile-superseded`, a guide below Level 3 with `gate.level-not-met`, and the report's `Required:`, `Blocking findings:` and `Proceed?` lines agree. Name the version to accept an older profile on purpose (`--require-profile-version 0.7.1`), name a lower level to accept a guide whose commands were not checked (`--level 2`), or pass `--allow-legacy` to turn the default off, which is also the only way to accept a guide that declares no version. A guide that declares the unreleased draft profile 3.0.0 is refused unless you name that version. A file over 8192 bytes is refused either way. The "Try it" steps above state the gate anyway, so they read the same in earlier releases. State it in automation and gate on the exit code: `--fail-on-warning` changes the exit code and not the report.
 
 Read `guide.achieved_level` and the finding list, not the exit code alone, when your guide declares profile 2.0.0 or 1.0.0 and includes a `manifest-url`. Declaring `manifest-url` claims Level 4. Level 4 provenance requires fetched evidence, which the local check cannot supply, so it reports blocking `anchor.independent.missing` and exits 1 even when `achieved_level` is 3. The hosted verifier, which is a preview, fetches and reports declared anchor evidence but does not verify it, so it also caps at Level 3. No GuideCheck verifier currently awards Level 4. This is current behavior of both verifiers.
 
@@ -266,7 +267,7 @@ deployment that executes a Level 4 guide.
 - `docs/a2a-integration.md` - non-normative A2A integration patterns
 - `docs/first-guide.md` - how to write a first guide, from an empty file to Level 3, with verifier output after each step
 - `docs/verifier-scope.md` - what each verifier checks, how to run it, current hosted limits, and the local eval suite
-- `docs/readme-trial-evidence-2026-12-04.md` - captured output behind the "Try it" section (supersedes `docs/readme-trial-evidence-2026-11-24.md` and `docs/readme-trial-evidence-2026-10-21.md`)
+- `docs/readme-trial-evidence-2026-12-27.md` - captured output behind the "Try it" section (supersedes `docs/readme-trial-evidence-2026-12-04.md`, `docs/readme-trial-evidence-2026-11-24.md` and `docs/readme-trial-evidence-2026-10-21.md`)
 - `schemas/` - JSON Schema for the manifest, verifier output, and fixture expectations
 - `finding-ids.md` - registry for fixture-required and emitted verifier finding ids
 - `assistant-guide.txt` - repository copy of the GuideCheck adoption guide

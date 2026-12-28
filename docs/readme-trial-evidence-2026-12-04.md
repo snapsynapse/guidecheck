@@ -1,5 +1,7 @@
 # README trial evidence, 2026-12-04
 
+> Dated record, superseded by [readme-trial-evidence-2026-12-27.md](readme-trial-evidence-2026-12-27.md), which captures the same trial from the `v3.0.0` tag. This page records the trial at release 2.1.0.
+
 This file records the real output behind the "Try it" section of `README.md`. Each report below is the complete JSON written to stdout by the named command, and the diff is the complete output of `diff`. Nothing is edited, trimmed, or simulated. It supersedes `docs/readme-trial-evidence-2026-11-24.md`, which records the same trial at commit `3feb5e0` before a release tag contained the repaired example.
 
 ## Source
