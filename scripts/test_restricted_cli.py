@@ -2,7 +2,7 @@
 """Draft profile 3.0.0 is reachable from the local reference CLI, and from nowhere else.
 
 The dispatcher selects 3.0.0 only for a caller that passes `allow_draft`. The
-local CLI does. The hosted verifier, the experimental CLI contract and every
+local CLI does so when the user names 3.0.0. The hosted verifier, the experimental CLI contract and every
 other caller of the dispatcher keep refusing it exactly as before.
 """
 from contextlib import redirect_stdout
@@ -30,6 +30,13 @@ CLI = [sys.executable, str(ROOT / "scripts/guidecheck_cli.py"), "verify"]
 
 
 def run(*arguments):
+    """Run the CLI with the draft named, as a caller has to."""
+    if "--require-profile-version" not in arguments and "--contract" not in arguments:
+        arguments = (*arguments, "--require-profile-version", "3.0.0")
+    return run_plain(*arguments)
+
+
+def run_plain(*arguments):
     return subprocess.run([*CLI, *map(str, arguments)], text=True, capture_output=True)
 
 
@@ -52,6 +59,15 @@ class LocalCliTests(unittest.TestCase):
                                            "path": restricted._path_token(VALID)})
         self.assertIn("draft profile 3.0.0", completed.stderr)
         self.assertIn("unreleased", completed.stderr)
+
+    def test_a_declaration_alone_does_not_select_the_draft(self):
+        """The guide's author must not choose an unreleased evaluator for the reader."""
+        for options in ((), ("--allow-legacy",), ("--level", "1")):
+            with self.subTest(options=options):
+                completed = run_plain(VALID, *options)
+                self.assertEqual((completed.returncode, completed.stdout), (2, ""))
+                self.assertIn("profile-version-unsupported", completed.stderr)
+                self.assertIn("--require-profile-version 3.0.0", completed.stderr)
 
     def test_text_output_is_the_compact_report(self):
         completed = run(VALID, "--format", "text")
@@ -95,8 +111,8 @@ class LocalCliTests(unittest.TestCase):
         for required in ("2.0.0", "1.0.0", "0.7.1"):
             with self.subTest(required=required):
                 completed = run(VALID, "--require-profile-version", required)
-                self.assertEqual(completed.returncode, 2)
-                self.assertIn("profile-version-requirement-mismatch", completed.stderr)
+                self.assertEqual((completed.returncode, completed.stdout), (2, ""))
+                self.assertIn("profile-version-unsupported", completed.stderr)
         completed = run(VALID, "--require-profile-version", "3.0.0+build.1")
         self.assertEqual(completed.returncode, 2)
         self.assertIn("profile-version-unsupported", completed.stderr)
@@ -129,7 +145,7 @@ class LocalCliTests(unittest.TestCase):
         for version, fixture in (("2.0.0", "fixtures/profiles/2.0.0/local-consistency/guide.txt"),
                                  ("0.7.1", "fixtures/valid/level-3/guide.txt")):
             with self.subTest(version=version):
-                completed = run(ROOT / fixture, "--format", "text")
+                completed = run_plain(ROOT / fixture, "--format", "text")
                 self.assertNotIn("draft profile", completed.stderr)
                 self.assertNotIn("Content policy: restricted-argv-1", completed.stdout)
                 self.assertNotIn("Reason:", completed.stdout)
@@ -204,7 +220,7 @@ class PackagingTests(unittest.TestCase):
                     (target / path.name).write_bytes(path.read_bytes())
             guide = target / "guide.txt"
             guide.write_bytes(VALID.read_bytes())
-            completed = subprocess.run([sys.executable, "-E", "-s", str(target / "guidecheck_cli.py"), "verify", str(guide), "--format", "text"],
+            completed = subprocess.run([sys.executable, "-E", "-s", str(target / "guidecheck_cli.py"), "verify", str(guide), "--format", "text", "--require-profile-version", "3.0.0"],
                                        cwd=target, text=True, capture_output=True)
             self.assertEqual(completed.returncode, 0, completed.stderr)
             self.assertIn("Actions: 6 (5 shape-listed, 1 opaque)", completed.stdout)

@@ -11,8 +11,8 @@ before an AI assistant acts on it, closing the gap between "instructions a
 human approved" and "instructions an agent actually executes." It also ships
 a reference verifier and (since 0.7.x) an instruction-surface scanner that
 checks existing files (AGENTS.md, CLAUDE.md, README, SKILL, llms.txt,
-assistant-guide.txt) for hidden-instruction channels (HTML comments,
-invisible Unicode, CSS-hidden text, ANSI escapes).
+assistant-guide.txt) for characters a reader does not see (invisible Unicode,
+control characters, ANSI escapes). Since 3.0.0 it checks characters only.
 
 Canonical site: https://guidecheck.org/ · Verifier: https://guidecheck.org/verify
 
@@ -59,21 +59,33 @@ Canonical site: https://guidecheck.org/ · Verifier: https://guidecheck.org/veri
     command grammar, shape registry tiers, pins, field grammars, metadata,
     headings, levels, and a report in the 3.0.0 schema. The dispatcher selects
     3.0.0 only for a caller that passes `allow_draft`; the local CLI
-    (`guidecheck_verify.py`) is the only one. The hosted verifier, the CLI
+    (`guidecheck_verify.py`) is the only one, and passes it only when the user
+    names 3.0.0 with `--require-profile-version`. The hosted verifier, the CLI
     contract and every other caller still refuse it; `test_restricted_cli.py`
     asserts that. The registry travels in `guidecheck_restricted_registry.py`,
     held byte-equal to `profiles/3.0.0/shape-registry.json`. It reuses only the anchor text parsers of the legacy engine.
     `test_restricted_fixtures.py` runs it over `fixtures/profiles/3.0.0/`.
+  - `guidecheck_gate.py` is the default gate: the local CLI, the CLI contract
+    and `api/verify.py` apply it to a finished report. It adds
+    `gate.profile-superseded` and `gate.level-not-met`; evaluators never do.
+    Frozen replays compare the report before the gate.
   - `guidecheck_verify.py` — local-file reference verifier CLI (Levels 1-3,
     plus internal-consistency checks on Level 4 sidecar manifests/anchors).
   - `guidecheck_scan.py` / `guidecheck_cli.py` — instruction-surface scanner
     (`guidecheck scan <url-or-file-or-dir>`), added in 0.7.x.
+    `test_scanner_channels.py` covers detection, `test_scanner_hardening.py`
+    how untrusted input is read and printed.
   - `guidecheck_fetch.py`, `guidecheck_hosted_anchors.py` — fetch/anchor
     support for hosted verifier checks.
   - `guidecheck_constants.py` — single source of truth for the version
     string; checked by `check_version_sync.py`.
   - `eval_guidecheck.py` — regression harness over fixtures + generated edge
     cases (not the normative verifier).
+  - `eval_profile_2_0_0.py` holds a triggering case and a near miss for every
+    finding id the 2.0.0 evaluator can emit, and fails on an id without a pair.
+    `check_accepted_guides.py` holds honest guides and commands to the exact
+    results in `evals/accepted-2.0.0.json`; edit that list only on purpose.
+    `test_fuzz_robustness.py` runs seeded hostile input for crashes and stalls.
   - `check_reference_verifier.py`, `validate_contracts.py`,
     `check_guide_artifacts.py`, `check_version_sync.py`, and the
     `test_*.py` files — CI-run checks invoked via `make test`.
@@ -115,7 +127,7 @@ Canonical site: https://guidecheck.org/ · Verifier: https://guidecheck.org/veri
   consistent with them, not the other way around.
 - Software, engine, released-profile, and self-guide versions are separate in
   `scripts/guidecheck_constants.py`. The legacy engine has frozen constants.
-  `scripts/check_version_sync.py` checks the 2.1.0 release surfaces (and
+  `scripts/check_version_sync.py` checks the 3.0.0 release surfaces (and
   profile 2.0.0 surfaces against `LATEST_RELEASED_PROFILE_VERSION`) while
   legacy/self-guide surfaces remain 0.7.1; release work must not rewrite the
   published self-guide or its anchors.
@@ -153,7 +165,7 @@ make conformance-kit   # standalone fixtures+schemas archive for independent
 
 Reference verifier direct invocation:
 ```text
-python3 scripts/guidecheck_verify.py assistant-guide.txt --pretty
+python3 scripts/guidecheck_verify.py assistant-guide.txt --require-profile-version 0.7.1 --pretty
 ```
 
 CI (`.github/workflows/test.yml`) runs on every push to `main` and on pull
@@ -164,18 +176,21 @@ the checkout). `release.yml` runs on `v<major>.<minor>.<patch>` tags in two
 jobs. The read-only `build` job runs `scripts/check_release_ref.py` (tag equals
 the software version, release notes exist, signed annotated tag, commit on
 `main`), then `make test test-verify-ui` and `build_public_contracts.py`, and
-builds the release + conformance-kit artifacts. The `publish` job holds the
-write and OIDC permissions, runs no repository code, and Sigstore-signs and
+builds the release + conformance-kit artifacts. The `publish` job runs in the
+`release` environment, holds the write and OIDC permissions, runs no repository code, and Sigstore-signs and
 uploads those artifacts. `codeql.yml` (Python and JavaScript) and
 `scorecard.yml` (OpenSSF Scorecard, `publish_results: false`) run on push to
-`main` and weekly. All Actions are pinned by full commit SHA. Commit signatures
+`main` and weekly; CodeQL also runs on pull requests. All Actions are pinned by full commit SHA. Commit signatures
 verify locally against `.github/allowed_signers`; citation metadata is in
 `CITATION.cff`.
 
 ## Current state
 
-- The current release is 2.1.0 (prepared 2026-12-04), a software release that
-  evaluates the latest released profile, 2.0.0. Profile 1.0.0 remains
+- The current release is 3.0.0 (prepared 2026-12-27), a software release that
+  evaluates the latest released profile, 2.0.0. It is unrelated to draft profile
+  3.0.0. It blocks older profiles and guides below Level 3 by default
+  (`--allow-legacy` opts out), always refuses files over 8192 bytes, and reduces the scanner to a character
+  check. Profile 1.0.0 remains
   supported as a prior release (see `CHANGELOG.md`). `verifier.version` in
   2.0.0 reports is the software version; profile identity is in
   `profile_selection`. Release 2.1.0 closed the 2026-10-26 audit
@@ -185,8 +200,8 @@ verify locally against `.github/allowed_signers`; citation metadata is in
   (`cross-host-redirect`, with a one-step `www.` exception).
 - Scanner foundation (2026-07-07): added `guidecheck scan`, a standalone
   instruction-surface scanner for existing files (AGENTS.md/CLAUDE.md/
-  README/SKILL/llms.txt/assistant-guide.txt) that flags hidden-instruction
-  channels independent of full assistant-guide.txt conformance — framed as
+  README/SKILL/llms.txt/assistant-guide.txt) that flags characters a reader
+  does not see, independent of full assistant-guide.txt conformance — framed as
   "adoption steps 1-2," the low-friction front door ahead of full profile
   adoption. Packaged via `pyproject.toml`. It is installable from a source
   checkout (for example `uvx --from . guidecheck scan`) or through the
@@ -226,14 +241,14 @@ Sam selected four directions and a work order; `INTENT.md` section "Format over
 tool" is the single source. Order: security containment, then the Level 3
 restricted command grammar as an opt-in profile, then promotion planning.
 Containment shipped 2026-11-12 (`1377fcc`); the 3.0.0 draft merged unreleased
-2026-11-24 (`e8bf9a9`). Promotion has a brief in `handoffs/`. Nothing released
-has changed.
+2026-11-24 (`e8bf9a9`). Promotion has a brief in `handoffs/`. The scanner
+reduction shipped in software 3.0.0. No released profile has changed.
 
 ## Version-aware release (2026-09-05)
 
 The approved version-aware dispatcher is released as 1.0.0. Legacy profiles retain the isolated 0.7.1 behavior; explicit
-1.0.0 guides use strict repository-anchor exclusion. Current normative text
-and examples live in `profiles/1.0.0/`, with new schemas in `schemas/1.0.0/`.
+1.0.0 guides use strict repository-anchor exclusion. The 1.0.0 text
+and examples live in `profiles/1.0.0/`, with schemas in `schemas/1.0.0/`.
 Root normative documents and published guide bytes remain the legacy contract.
 See `docs/anchor-dispatch-validation.md` for evidence and remaining release gates.
 `make test` remains Python-only; `make test-verify-ui` requires Node 18+ and runs

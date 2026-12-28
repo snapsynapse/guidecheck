@@ -2,13 +2,13 @@
 
 This how-to builds one `assistant-guide.txt` under released profile 2.0.0 and runs the local reference verifier after each step, so we can see what each addition buys. It ends at Level 3 with no blocking findings. Level 4 needs fetched provenance evidence, which no GuideCheck verifier awards today; see [ADOPTION.md](../ADOPTION.md) for that path.
 
-Each step has a matching file in [examples/first-guide/](../examples/first-guide/), so the runs below can be repeated exactly. Every report on this page is real output captured on 2026-11-24 with `guidecheck-reference-local 2.0.0` on Python 3.15.2 and rechecked on 2026-12-04 with release 2.1.0, which changes only the verifier version line; only the `metadata.last-reviewed.age` count will differ on a later run. Conformance is not safety: Level 3 says the guide is reviewable and its actions are bounded, not that they are safe to run.
+Each step has a matching file in [examples/first-guide/](../examples/first-guide/), so the runs below can be repeated exactly. Every report on this page is real output captured on 2026-11-24 with `guidecheck-reference-local 2.0.0` on Python 3.15.2 and last captured again on 2026-12-27 with release 3.0.0, which adds the `Required:` line and blocks step 1; only the `metadata.last-reviewed.age` count will differ on a later run. Conformance is not safety: Level 3 says the guide is reviewable and its actions are bounded, not that they are safe to run.
 
 ## Before you start
 
 You need a source checkout, as in the README's [Try it](../README.md#try-it) step 1, and Python 3.10 or later. Run each command from the checkout root. The verifier reads the guide as data and never runs its actions.
 
-Every run uses the same gate, `--require-profile-version 2.0.0 --level 3`, so the guide's own declaration cannot pick a different evaluator and the exit code says whether Level 3 was reached.
+Every run uses the same gate, `--require-profile-version 2.0.0 --level 3`, so the guide's own declaration cannot pick a different evaluator and the exit code says whether Level 3 was reached. Release 3.0.0 applies this gate by default; stating it keeps the commands correct on any release.
 
 ## Step 1: metadata, scope and the verification instruction
 
@@ -53,7 +53,7 @@ python3 scripts/guidecheck_verify.py examples/first-guide/step-1.txt --require-p
 ```
 Exit code 1. The compact report:
 ```text
-Verifier: guidecheck-reference-local 2.1.0
+Verifier: guidecheck-reference-local 3.0.0
 Guide: examples/first-guide/step-1.txt
 Profile: 2.0.0 (declared 2.0.0)
 Content policy: corrected-content-1
@@ -61,15 +61,17 @@ Anchor policy: 1.0.0-strict
 Qualifying anchors: 0
 Level: 2
 SHA-256: 1d2e49938b93ee226087aa07d5a9e0230b63b44932f3c6e837d0fd5a4195db7e
-Blocking findings: 0
+Blocking findings: 1
 Warnings: 0
 Hash pinned: no
-Proceed? yes
+Required: Level 3, profile 2.0.0
+Proceed? no
 ```
 Findings:
 - `metadata.last-reviewed.age` (info)
+- `gate.level-not-met` (error)
 
-Level 2 means the byte profile holds and the Level 1 content is present. There is no blocking finding, and none names what Level 3 is missing: the requested gate fails because the achieved level is below it, and the verifier says so in a note on stderr. The report's `Proceed? yes` counts blocking findings only, which is why the gate, not that line, decides.
+Level 2 means the byte profile holds and the Level 1 content is present. Nothing in the file is wrong at that level. The one blocking finding, `gate.level-not-met`, comes from the gate: the guide has no action blocks or required sections yet, so there is nothing for Level 3 to check.
 
 A note on bytes. On a copy of this step with one apostrophe typed as a curly quote, the same command reported Level 1 with the blocking finding `byte-profile.non-ascii-byte` and exit code 1. Editors and chat tools insert curly quotes, dashes and non-breaking spaces silently; the byte profile rejects all of them.
 
@@ -138,7 +140,7 @@ python3 scripts/guidecheck_verify.py examples/first-guide/step-2.txt --require-p
 ```
 Exit code 1. The compact report:
 ```text
-Verifier: guidecheck-reference-local 2.1.0
+Verifier: guidecheck-reference-local 3.0.0
 Guide: examples/first-guide/step-2.txt
 Profile: 2.0.0 (declared 2.0.0)
 Content policy: corrected-content-1
@@ -149,6 +151,7 @@ SHA-256: 5eab2b19a9583f573c76d5fc6aaa8d3ea73a07ef2b854fcc1912678197ccc416
 Blocking findings: 1
 Warnings: 0
 Hash pinned: no
+Required: Level 3, profile 2.0.0
 Proceed? no
 ```
 Findings:
@@ -174,7 +177,7 @@ python3 scripts/guidecheck_verify.py examples/first-guide/step-3.txt --require-p
 ```
 Exit code 0. The compact report:
 ```text
-Verifier: guidecheck-reference-local 2.1.0
+Verifier: guidecheck-reference-local 3.0.0
 Guide: examples/first-guide/step-3.txt
 Profile: 2.0.0 (declared 2.0.0)
 Content policy: corrected-content-1
@@ -185,6 +188,7 @@ SHA-256: 57ba33855eb6e1cbcda8c626ef554c50804fcb169303c121320c609ef909a825
 Blocking findings: 0
 Warnings: 0
 Hash pinned: no
+Required: Level 3, profile 2.0.0
 Proceed? yes
 ```
 Findings:

@@ -6,10 +6,12 @@ Version note: the current release profile is 2.0.0. It preserves legacy and
 1.0.0 evaluation while selecting `corrected-content-1` only for a matching
 2.0.0 guide declaration. To require a profile, assert
 `required_profile_version` in a hosted request or use
-`--require-profile-version` locally. Do not change an existing guide or its
+`--require-profile-version` locally. Since release 3.0.0 both verifiers require
+2.0.0 and Level 3 unless told otherwise, so an older guide is blocked until its
+publisher migrates it or you name its version. Do not change an existing guide or its
 anchors merely to upgrade verifier software. See
 [adoption guidance](ADOPTION.md#version-aware-adoption) and
-[the release notes](RELEASE_NOTES-2.0.0.md).
+[the release notes](RELEASE_NOTES-3.0.0.md).
 
 During rollout, an older hosted verifier may ignore an unfamiliar request field.
 Consumers requiring 2.0.0 must also validate the response against the released
@@ -55,7 +57,8 @@ guide scores against the profile.
   actually have. A guide written for `>=2.3.0, <3.0.0` is not a guide for your
   `3.1.0` install.
 - Check `status` and `valid-until`. A `deprecated` or expired guide is a stop,
-  not a warning.
+  not a warning. The verifier reports a deprecated guide only as a warning, so
+  check it yourself.
 - Decide your tolerance per action class before you start. Pre-committing to
   "I will not approve any `privileged` action today" prevents in-the-moment
   approval drift.

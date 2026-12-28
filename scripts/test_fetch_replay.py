@@ -249,6 +249,24 @@ def test_size_limits() -> None:
         )
 
 
+def test_only_port_443_is_contacted() -> None:
+    for url in ("https://example.com:22/", "https://example.com:6379/", "https://example.com:0/"):
+        expect_error(f"port refused {url}", [], url, "blocked-port")
+        check(f"port refused before a request {url}", FakeConnection.requests == [])
+    expect_error("malformed port", [], "https://example.com:99999/", "invalid-url")
+    result = with_fake_fetch([FakeResponse(200, {}, b"ok")], "https://example.com:443/guide.txt")
+    check("explicit 443 accepted", result.body == b"ok")
+    response = UnreadRedirect(302, {"Location": "https://example.com:8443/next"})
+    expect_error("redirect to another port", [response], "https://example.com/guide.txt", "blocked-port")
+    check_redirect_cleanup("redirect to another port", [response])
+    check("redirect to another port not followed", len(FakeConnection.requests) == 1)
+
+
+def test_short_body_is_not_a_complete_response() -> None:
+    expect_error("body shorter than declared", [FakeResponse(200, {"Content-Length": "100"}, b"ten bytes.")],
+                 "https://example.com/guide.txt", "read-failed")
+
+
 def check_redirect_cleanup(name: str, responses: list[UnreadRedirect]) -> None:
     check(f"{name} bodies unread", all(r.read_calls == 0 for r in responses))
     check(f"{name} responses closed", all(r.closed for r in responses))
@@ -302,6 +320,22 @@ def test_redirect_rejections() -> None:
                      "blocked-target", resolver=gf._resolve)
     check_redirect_cleanup("private redirect", [response])
     check("private redirect no target request", len(FakeConnection.requests) == 1)
+
+
+def test_malformed_input_is_a_fetch_error() -> None:
+    url = "https://example.com/guide.txt"
+    for length, code in (("\u00b2", None), ("9" * 5000, "too-large"), ("-1", None)):
+        response = FakeResponse(200, {"Content-Length": length}, b"ok")
+        if code:
+            expect_error(f"content-length {length[:3]!r}", [response], url, code)
+        else:
+            check(f"content-length {length[:3]!r}", with_fake_fetch([response], url).body == b"ok")
+    expect_error("host with a null character", [], "https://exa\x00mple.test/", "dns-failed", resolver=gf._resolve)
+    expect_error("unreadable redirect", [FakeResponse(302, {"Location": "https://[bad/x"})], url, "bad-redirect")
+    expect_error("non-ASCII redirect path", [FakeResponse(302, {"Location": "/caf\u00e9"})], url, "invalid-url")
+    expect_error("non-ASCII path", [], "https://example.com/caf\u00e9", "invalid-url")
+    expect_error("unreadable URL", [], "https://[bad/x", "invalid-url")
+    expect_error("overlong host label", [], "https://" + "a" * 64 + ".example/x", "dns-failed", resolver=gf._resolve)
 
 
 def test_redirect_chains() -> None:
@@ -397,7 +431,10 @@ def main() -> int:
     test_bad_redirect()
     test_too_many_redirects()
     test_size_limits()
+    test_only_port_443_is_contacted()
+    test_short_body_is_not_a_complete_response()
     test_redirect_bodies()
+    test_malformed_input_is_a_fetch_error()
     test_redirect_rejections()
     test_redirect_chains()
     test_redirect_failures()

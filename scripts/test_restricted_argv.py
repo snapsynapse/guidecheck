@@ -90,7 +90,7 @@ class PolicyBoundaryTests(unittest.TestCase):
         """The local CLI and the dispatcher reach it, lazily and only for a caller that allows the draft."""
         for name in ("scripts/guidecheck_cli_contract.py", "scripts/guidecheck_legacy.py", "scripts/guidecheck_strict.py",
                      "scripts/guidecheck_corrected.py", "scripts/guidecheck_fetch.py", "scripts/guidecheck_scan.py",
-                     "scripts/guidecheck_hosted_anchors.py", "api/verify.py"):
+                     "scripts/guidecheck_hosted_anchors.py", "scripts/guidecheck_gate.py", "api/verify.py"):
             with self.subTest(path=name):
                 self.assertNotIn("guidecheck_restricted", (ROOT / name).read_text(encoding="utf-8"))
 

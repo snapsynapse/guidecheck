@@ -1,8 +1,8 @@
 cff-version: 1.2.0
 message: "If you cite or build on GuideCheck, cite the specification repository."
 title: "GuideCheck: Human-Verifiable Assistant Guide profile"
-version: "2.1.0"
-date-released: 2026-12-04
+version: "3.0.0"
+date-released: 2026-12-27
 type: software
 authors:
   - family-names: Rogers
@@ -12,7 +12,7 @@ repository-code: "https://github.com/snapsynapse/guidecheck"
 license:
   - MIT
   - CC-BY-4.0
-abstract: "GuideCheck is a constrained, plain-text, ASCII-only profile for assistant-guide.txt that a human can fully review before an AI assistant acts on it. The repository includes the normative profile, a verifier conformance profile, a reference verifier, and an instruction-surface scanner for hidden-instruction channels."
+abstract: "GuideCheck is a constrained, plain-text, ASCII-only profile for assistant-guide.txt that a human can fully review before an AI assistant acts on it. The repository includes the normative profile, a verifier conformance profile, a reference verifier, and a scanner that checks existing instruction files for characters a reader does not see."
 keywords:
   - ai-agents
   - assistant-guide

@@ -11,6 +11,7 @@ import sys
 from pathlib import Path
 from typing import Callable
 
+from guidecheck_gate import LEVEL_NOT_MET, apply_gate
 from guidecheck_legacy import ANCHOR_CHANNELS
 
 
@@ -171,6 +172,7 @@ def _validate_selector(argv: list[str]) -> None:
         "--level",
         "--fail-on-warning",
         "--require-profile-version",
+        "--allow-legacy",
         "--format",
         "--json",
         "--pretty",
@@ -208,6 +210,7 @@ def _build_parser() -> _ContractParser:
     parser.add_argument("--level", type=int, choices=range(0, 5), metavar="N")
     parser.add_argument("--fail-on-warning", action="store_true")
     parser.add_argument("--require-profile-version")
+    parser.add_argument("--allow-legacy", action="store_true")
     parser.add_argument("--contract", required=True)
     parser.add_argument("--format", choices=["json", "text"])
     parser.add_argument("--json", action="store_true")
@@ -348,8 +351,17 @@ def run_contract(
             args.manifest,
             anchor_paths,
             required_profile_version=args.require_profile_version,
+            refuse_oversize=True,
         )
         report = output_for(evaluation)
+        gate_findings: list[str] = []
+        if not args.allow_legacy:
+            gate_findings = apply_gate(
+                report,
+                evaluation.profile_selection,
+                required_profile_version=args.require_profile_version,
+                required_level=args.level,
+            )
     except profile_error_type as exc:
         code = getattr(exc, "code", "invalid-profile-data")
         message = getattr(exc, "message", str(exc))
@@ -395,10 +407,11 @@ def run_contract(
         level_unmet = args.level is not None and achieved < args.level
         legacy_exit_code = 1 if blocking or warning_rejection or level_unmet else 0
 
-        if blocking or warning_rejection:
+        only_level_unmet = args.level == 4 and achieved == 3 and blocking == gate_findings.count(LEVEL_NOT_MET)
+        if (blocking and not only_level_unmet) or warning_rejection:
             gate_status = "rejected"
             exit_code = 2
-        elif args.level == 4 and achieved == 3:
+        elif only_level_unmet:
             # Level 4 cannot be established locally, so a Level 3 result is
             # inconclusive for it. Below Level 3 the local run has already
             # shown the guide cannot reach Level 4, which is a rejection.

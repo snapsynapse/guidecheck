@@ -217,7 +217,13 @@ class EvaluationGuardTests(unittest.TestCase):
                     ]
                     self.assertIn(field + ": https://[", lines)
                     request, event = post({"url": URL}, serve("\n".join(lines).encode()))
-                    self.assert_refused(request, event)
+                    if source is MODERN and field == "recommended-verifier":
+                        # The 2.0.0 evaluator reports it. The other two fields
+                        # also locate anchors, and that step still refuses.
+                        self.assertEqual(request.status, 200)
+                        self.assertIn("metadata.url.invalid", {item["id"] for item in request.body["findings"]})
+                    else:
+                        self.assert_refused(request, event)
 
     def test_any_evaluator_fault_is_contained(self):
         for fault in (RecursionError("deep"), ValueError("bad"), KeyError("k"), MemoryError()):

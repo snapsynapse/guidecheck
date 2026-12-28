@@ -8,6 +8,12 @@ test-package-consumer:
 
 eval:
 	python3 scripts/eval_guidecheck.py
+	python3 scripts/eval_profile_2_0_0.py
+	python3 scripts/check_accepted_guides.py
+
+.PHONY: test-fuzz
+test-fuzz:
+	python3 scripts/test_fuzz_robustness.py
 
 verify-fixtures:
 	python3 scripts/check_reference_verifier.py
@@ -51,6 +57,7 @@ test-fetch-loopback:
 	python3 scripts/test_fetch_loopback.py
 
 test-cli-contract:
+	python3 scripts/test_gate.py
 	python3 scripts/test_cli_contract.py
 	python3 scripts/test_caller_notes.py
 	python3 scripts/test_readme_trial.py
@@ -62,6 +69,7 @@ test-posix-cli-contract:
 test-scanner:
 	python3 scripts/test_scanner.py
 	python3 scripts/test_scanner_hardening.py
+	python3 scripts/test_scanner_channels.py
 	python3 scripts/test_scanner_complexity.py
 
 .PHONY: test-release-gate
@@ -92,7 +100,7 @@ test-legacy-anchor-compatibility:
 test-verify-ui:
 	node scripts/test_verify_ui.mjs
 
-test: test-legacy-anchor-compatibility test-bounded-execution test-corrected-content test-restricted-argv eval verify-fixtures validate-contracts test-contract-schema-validation test-parser-edge-cases check-guide-artifacts check-version-sync test-fetch-safety test-hosted-anchors test-hosted-api test-fetch-replay test-fetch-worker test-fetch-loopback test-cli-contract test-posix-cli-contract test-scanner test-release-gate
+test: test-legacy-anchor-compatibility test-bounded-execution test-corrected-content test-restricted-argv eval verify-fixtures validate-contracts test-contract-schema-validation test-parser-edge-cases check-guide-artifacts check-version-sync test-fetch-safety test-hosted-anchors test-hosted-api test-fetch-replay test-fetch-worker test-fetch-loopback test-cli-contract test-posix-cli-contract test-scanner test-fuzz test-release-gate
 
 # Full source archive for a GitHub release, matching prior build/ layout.
 release-archive:

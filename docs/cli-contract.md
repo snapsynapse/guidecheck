@@ -1,5 +1,5 @@
 # Experimental CLI contract
-`guidecheck verify` preserves its existing output and exit behavior unless the caller explicitly passes `--contract posix-json-v1`. The selector is experimental. It does not select or reinterpret a GuideCheck profile. `guidecheck scan` does not implement this contract.
+`guidecheck verify` uses its ordinary output and exit codes unless the caller explicitly passes `--contract posix-json-v1`. The selector is experimental. It does not select or reinterpret a GuideCheck profile. `guidecheck scan` does not implement this contract.
 ## Process boundary
 The selected contract writes exactly one terminal JSON object to stdout. Help text may be written to stderr. The terminal object follows `schemas/cli-result-posix-json-v1.json` and separates operational completion from the requested verification gate.
 If a selected invocation ends without that terminal object, the run is incomplete. Diagnostics do not substitute for a terminal record.
@@ -7,7 +7,8 @@ If a selected invocation ends without that terminal object, the run is incomplet
 Contract help completes without requesting verification, so its terminal record has `gate.status: not_requested` and no report.
 GuideCheck's schema shares the A11y pilot's contract identity, operational result, gate status, terminal marker, and exit-status conventions. Its schema is tool-specific. The A11y adapter models a multi-stage pipeline and accessibility gate modes; GuideCheck models one local verification operation, uses `gate.mode: verify`, and nests the established verifier report. Consumers must validate against the GuideCheck schema.
 The local verifier evaluates Levels 1 through 3. It can check local Level 4 sidecar and anchor consistency, but it cannot establish fetched provenance or award Level 4. When `--level 4` is the only unmet gate and the guide reached Level 3, the contract reports `inconclusive` rather than treating the local capability limit as proof of nonconformance. A guide below Level 3 is `rejected` for `--level 4`, because the local run has already shown it cannot reach Level 4. Blocking findings and a requested warning failure take rejection precedence.
-`--format text` and `--pretty` cannot be combined with the selected contract because the contract owns stdout. `--json` is accepted as a redundant JSON assertion. Without `--contract posix-json-v1`, all three retain their established behavior.
+`--format text` and `--pretty` cannot be combined with the selected contract because the contract owns stdout. `--json` is accepted as a redundant JSON assertion. Without `--contract posix-json-v1`, all three keep their ordinary behavior.
+The default gate is the same as in the ordinary command: profile 2.0.0 and Level 3. A guide that misses it is `rejected` with `gate.profile-superseded` or `gate.level-not-met` in the nested report. `--require-profile-version` and `--level` change the requirement, and `--allow-legacy` turns the default off.
 The selected parser rejects abbreviated options, unknown selectors, duplicate singular options, and repeated `--anchor` channels. `--anchor` may be repeated only for distinct channels. Text after a literal `--` remains a path argument and does not select the contract.
 Contract options use separate values only: write `--contract posix-json-v1`, not `--contract=posix-json-v1`.
 | Error id | Remediation |

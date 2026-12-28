@@ -3,7 +3,8 @@
 Status: non-normative integration note. Advisory only: nothing in this
 note adds, changes, or implies a conformance requirement, and the note
 may be restructured without a profile version change. The normative
-documents are `spec.md` and `verifier-conformance.md`.
+documents are `profiles/2.0.0/spec.md` and
+`profiles/2.0.0/verifier-conformance.md`.
 
 This note describes where GuideCheck can add value for Model Context Protocol
 server authors, host implementers, client implementers, and reviewers. It does
@@ -144,11 +145,9 @@ Current verifier status: as of 2026-11-22 no GuideCheck verifier awards Level 4,
 and the hosted verifier at https://guidecheck.org/verify is a Level 1 to 3
 preview. "A verified guide" below therefore needs a stated bar: the required
 profile version (`required_profile_version`, or `--require-profile-version
-2.0.0` locally), an achieved level of 3, and zero blocking findings. Without a
-required profile the guide's own declaration selects the evaluator, and
-without a required level a result below Level 3 can carry no finding at all.
-The compact report's `Proceed?` line counts blocking findings only and is not
-a gate. Command analysis at Level 3 is heuristic and has known gaps, so a host
+2.0.0` locally), an achieved level of 3, and zero blocking findings. Since
+release 3.0.0 both verifiers apply that bar by default and the compact report's
+`Proceed?` line reflects it; earlier releases did not, so state it. Command analysis at Level 3 works from lists and cannot be complete, so a host
 should not install or enable a server on verifier output alone.
 
 A host or client policy can:

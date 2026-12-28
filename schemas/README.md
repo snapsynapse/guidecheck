@@ -3,8 +3,8 @@
 JSON Schema (Draft 2020-12) definitions for machine-readable artifacts referenced by `spec.md` and `verifier-conformance.md`.
 
 The current release profile 2.0.0 has versioned schemas in `schemas/2.0.0/`.
-`schemas/3.0.0/` holds draft schemas for the unreleased profile 3.0.0. No
-verifier emits or consumes them yet. That directory adds
+`schemas/3.0.0/` holds draft schemas for the unreleased profile 3.0.0. Only
+the local CLI emits that format, when the caller names the draft profile. That directory adds
 `shape-registry.schema.json`, which validates the registry of exact invocation
 shapes defined in the 3.0.0 guide profile, section 12.
 

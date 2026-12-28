@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Frozen evaluator replay with explicit hosted security reporting corrections."""
-from contextlib import redirect_stdout
+from contextlib import contextmanager, redirect_stdout
 from copy import deepcopy
 from datetime import datetime, timezone
 import io
@@ -38,6 +38,28 @@ SEC015_FINDING = {
                "so Level 4 is not awarded here",
     "section": "verifier-conformance.23",
 }
+
+
+OLD_DNSSEC = "DNS TXT lookups use cloudflare-dns.com as the DoH resolver; DNSSEC validation is taken from the resolver's AD bit."
+NEW_DNSSEC = "DNS TXT lookups use cloudflare-dns.com as the DoH resolver; DNSSEC status is not checked, reported or relied on."
+
+
+@contextmanager
+def reports_before_gate(module):
+    """Collect each hosted report as the frozen evaluator built it.
+
+    The default gate is a caller-layer decision applied afterwards and is
+    covered by test_gate.py. The snapshots compare what it was given.
+    """
+    seen = []
+    real = module.apply_gate
+
+    def spy(report, *args, **kwargs):
+        seen.append(deepcopy(report))
+        return real(report, *args, **kwargs)
+
+    with patch.object(module, "apply_gate", spy):
+        yield seen
 
 
 def _apply_sec015(body, declared_manifest):
@@ -87,7 +109,7 @@ def _apply_sec015(body, declared_manifest):
 
 
 def hosted_security_expected(results, declared_manifest):
-    """Apply only the reviewed SEC-001 and SEC-015 hosted deltas to historical expectations.
+    """Apply only the reviewed hosted deltas to historical expectations.
 
     Snapshots and all local reports remain unchanged. Do not normalize actual
     output: unexpected runtime changes must still fail the complete comparison.
@@ -101,6 +123,10 @@ def hosted_security_expected(results, declared_manifest):
         limitations = body["hosted_limitations"]
         assert limitations.count(old_scope) == 1
         limitations[limitations.index(old_scope)] = new_scope
+        limitations[limitations.index(OLD_DNSSEC)] = NEW_DNSSEC
+        if body.get("error", {}).get("code") == "dns-failed":
+            # The stage at which a connection failed is no longer disclosed.
+            body["error"] = {"code": "fetch-failed", "message": "the URL could not be fetched"}
         anchors = body.get("cross_channel_anchors", [])
         if any(a["channel"] == "transparency-log" for a in anchors):
             # The sole historical case aliases an independently valid registry
@@ -151,8 +177,10 @@ def capture():
                 guide_bytes.append(getattr(response, "body", b""))
             return response
 
+        already = len(ungated)
         request = original(payload, spy, *args, **kwargs)
-        responses.append({"status": request.status, "body": request.body})
+        body = ungated[-1] if len(ungated) > already else request.body
+        responses.append({"status": request.status, "body": body})
         declared.append(bool(guide_bytes) and re.search(rb"^manifest-url:", guide_bytes[0], re.M) is not None)
         return request
 
@@ -161,7 +189,7 @@ def capture():
     old_counts = hosted.PASSED, hosted.FAILED
     hosted.PASSED = hosted.FAILED = 0
     try:
-        with patch.object(hosted, "run_post", record), patch.object(hosted.hv, "datetime", FixedDateTime), redirect_stdout(io.StringIO()):
+        with reports_before_gate(hosted.hv) as ungated, patch.object(hosted, "run_post", record), patch.object(hosted.hv, "datetime", FixedDateTime), redirect_stdout(io.StringIO()):
             for name in sorted(vars(hosted)):
                 if name.startswith("test_") and name != "test_version_constants":
                     getattr(hosted, name)()

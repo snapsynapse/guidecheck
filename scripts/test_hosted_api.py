@@ -128,6 +128,10 @@ def _post(payload: object, fake_fetch, ip: str = "203.0.113.10") -> FakeRequest:
     return request
 
 
+def declared_version(data: bytes) -> str:
+    return next(l.split(b": ", 1)[1].decode() for l in data.splitlines() if l.startswith(b"profile-version: "))
+
+
 def test_evaluated() -> None:
     data = (ROOT / "fixtures" / "valid" / "level-3" / "guide.txt").read_bytes()
     url = "https://example.com/.well-known/assistant-guide.txt"
@@ -147,7 +151,9 @@ def test_evaluated_with_warnings() -> None:
     body = request.body or {}
     check("evaluated warnings status", request.status == 200)
     check("evaluated warnings retained", body.get("summary", {}).get("warnings") == 4)
-    check("evaluated warnings still proceed", "Proceed? yes" in body.get("compact_report", ""))
+    check("evaluated older profile is blocked", "Proceed? no" in body.get("compact_report", ""))
+    named = _post({"url": url, "required_profile_version": declared_version(data)}, lambda checked: fetched(checked, 200, data))
+    check("evaluated warnings still proceed", "Proceed? yes" in (named.body or {}).get("compact_report", ""))
 
 
 def test_evaluated_level4_package_registry() -> None:
@@ -190,14 +196,14 @@ def test_evaluated_level4_package_registry() -> None:
             return fetched(checked, 200, registry, "application/json")
         raise AssertionError(f"unexpected fetch {checked}")
 
-    request = run_post({"url": guide_url, "requested_level": 4}, fake_fetch)
+    request = run_post({"url": guide_url, "requested_level": 3, "required_profile_version": declared_version(guide_data)}, fake_fetch)
     body = request.body or {}
     anchors = body.get("cross_channel_anchors", [])
     check("level4 status", request.status == 200)
     # SEC-015: hosted anchors are reported, never verified; Level 3 is the cap.
     check("level4 claim capped at 3", body.get("guide", {}).get("achieved_level") == 3)
     check("level4 claim not level5-ready", body.get("guide", {}).get("level5_ready") is False)
-    check("level4 claim hash not pinned", "Hash pinned: no\nProceed? yes" in body.get("compact_report", ""))
+    check("level4 claim hash not pinned", "Hash pinned: no\nRequired: Level 3, profile 0.2.0\nProceed? yes" in body.get("compact_report", ""))
     check(
         "level4 claim unverified finding",
         "anchor.hosted.unverified" in [f["id"] for f in body.get("findings", [])],
@@ -1090,14 +1096,28 @@ def test_errors() -> None:
     bad_scheme = run_post({"url": "http://example.com/guide.txt"}, lambda checked: None)
     check("scheme rejected", bad_scheme.status == 400 and bad_scheme.body["error"]["code"] == "scheme")
 
-    fetch_failed = run_post(
+    # The stage at which a connection failed is not disclosed to the caller.
+    first = run_post(
         {"url": "https://example.com/guide.txt"},
         lambda checked: (_ for _ in ()).throw(FetchError("dns-failed", "the host could not be resolved")),
     )
-    check(
-        "fetch error sanitized",
-        fetch_failed.status == 400 and fetch_failed.body["error"]["code"] == "dns-failed",
+    refusals = [(first.status, json.dumps(first.body, sort_keys=True))]
+    for code in ("dns-failed", "connect-failed", "tls", "timeout", "read-failed"):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            refused = _post(
+                {"url": "https://example.com/guide.txt"},
+                lambda checked: (_ for _ in ()).throw(FetchError(code, f"detail for {code}")),
+            )
+        refusals.append((refused.status, json.dumps(refused.body, sort_keys=True)))
+        check(f"fetch error {code} sanitized", refused.status == 400 and refused.body["error"]["code"] == "fetch-failed")
+    check("fetch errors indistinguishable", len(set(refusals)) == 1, str(refusals))
+    # A refusal the caller can act on keeps its own code.
+    redirect = _post(
+        {"url": "https://example.com/guide.txt"},
+        lambda checked: (_ for _ in ()).throw(FetchError("cross-host-redirect", "the guide redirects to another host")),
     )
+    check("actionable fetch error kept", redirect.body["error"]["code"] == "cross-host-redirect")
 
 
 def test_rate_limit() -> None:

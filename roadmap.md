@@ -5,7 +5,7 @@ Status: planning notes for actions not yet executed and decisions not yet made.
 This roadmap is not normative. It records likely future work so unresolved
 items are visible without being treated as commitments.
 
-## Current work queue (reconciled 2026-11-08)
+## Current work queue (reconciled 2026-12-27)
 
 Current evidence and handoff disposition are recorded in the
 [maintenance receipt](docs/maintenance-evidence-2026-10-03.md) and
@@ -17,28 +17,26 @@ foundations are not implementation tasks to repeat.
   draft schemas in `schemas/3.0.0/`, the report invariants, the full evaluator
   in `scripts/guidecheck_restricted.py`, a 22-entry shape registry and a
   137-case fixture suite. `INTENT.md` records Sam's 2026-11-22 and 2026-11-24
-  decisions. The local reference CLI evaluates a guide that declares 3.0.0 and
-  labels the result a draft; the dispatcher refuses 3.0.0 for every other
+  decisions. The local reference CLI evaluates a guide that declares it when the
+  caller names that version, and labels the result a draft; the dispatcher refuses it for every other
   caller, and the hosted verifier keeps refusing it until a release decision.
   Remaining build work, none scheduled: rewrite `verifier-conformance.md`
   section 29 against `fixtures/profiles/3.0.0/` (it still lists 2.0.0 fixture
   names); a second independent conformance pass on the evaluator after
   `7af113f`; prose scans (advisory, warnings only), only if Sam wants them;
   repository-reading mode, so pins stop being reported only as declared. Not
-  started and out of scope until Sam asks: release of 3.0.0 and migration of
+  started and out of scope until Sam asks: release of draft profile 3.0.0 and migration of
   any guide, including the self-guide.
 - Owner directions selected 2026-11-11 (see `INTENT.md`, Format over tool) set
   the order of work: a security containment tranche first; then the Level 3
   restricted command grammar as an opt-in profile, fixtures before code; then
-  promotion planning. Scanner reduction to the deterministic byte check and
-  Level 4 as a signed-artifact requirement are selected directions with no
-  implementation scheduled. A second local audit dated 2026-11-11 exists and is
+  promotion planning. Scanner reduction to a character check shipped in
+  3.0.0. Level 4 as a signed-artifact requirement is a selected direction with
+  no implementation scheduled. A second local audit dated 2026-11-11 exists and is
   untracked like the first. The containment tranche, SEC-015, was pushed and
   deployed on 2026-11-12 (`1377fcc`): the hosted verifier stops awarding
   Level 4 and reports declared anchors as unverified (see the security
-  maintenance record). The rest of the second audit is not yet reconciled into
-  that record. SEC-003 has since closed (2026-12-04). This entry was added without
-  re-reconciling the rest of the queue below.
+  maintenance record). SEC-003 has since closed (2026-12-04).
 - SEC-002 redirect-body containment was committed, pushed and verified live as
   `96c648e` on 2026-11-08, with regression coverage and an explicit transport-source
   digest expectation. SEC-003 absolute-deadline enforcement followed separately and closed on 2026-12-04; the security maintenance
@@ -48,18 +46,16 @@ foundations are not implementation tasks to repeat.
   (`a632505`).
 - SEC-003 closed 2026-12-04: hosted fetches run in the supervised worker under
   a shared 20-second deadline. See [maintenance](docs/security/maintenance.md).
-  Possible follow-up: report `dns-failed` accurately on the function runtime.
 - The 2026-10-26 audit queue, SEC-001 to SEC-014, closed on 2026-12-04 and
   ships as release 2.1.0 (SEC-005, SEC-006 and SEC-013 closed for profile
-  2.0.0; legacy and 1.0.0 stay frozen). Not yet re-triaged against that
-  closure: the later 2026-11-11 and 2026-11-22 local audits. The README trial
+  2.0.0; legacy and 1.0.0 stay frozen). The later 2026-11-11 and 2026-11-22
+  local audits were re-triaged on 2026-12-04 and 2026-12-27; findings fixed
+  since 2.1.0 ship as release 3.0.0 and are listed in the security maintenance
+  record and in the changelog. The README trial
   is pinned to the `v2.1.0` tag (evidence recaptured 2026-12-04).
-- DNS parser policy remains a bounded compatibility decision behind the
-  security-maintenance queue. The
-  [110-case diagnostic](docs/dns-anchor-parsing-2026-10-03.md) reproduces
-  malformed-field acceptance and order-dependent conflicts across all supported
-  profiles. Prefer an explicitly selected correction; do not change frozen
-  legacy, 1.0.0 or 2.0.0 results without a separate compatibility decision.
+- DNS anchor parsing policy is an open compatibility decision
+  ([diagnostic](docs/dns-anchor-parsing-2026-10-03.md)). No verifier awards
+  Level 4, so it affects no result today; settle it with the Level 4 design.
 - Standards-integration documentation is reconciled around inspectable
   installation. The [OWASP crosswalk](docs/owasp-crosswalk.md) and
   [ACS integration note](docs/acs-integration.md) pin the upstream schemas,
@@ -99,6 +95,10 @@ foundations are not implementation tasks to repeat.
 - Harnessie follow-up: assess compact local Level 4-ready presentation separately
   from anchor independence. Existing wrapped-verification, eval-prose, Pages,
   immutable-URL ordering and rotation guidance already shipped.
+- Release 3.0.0 blocks older profiles by default, so guides that declare one,
+  including this repository's own 0.7.1 guide, need a migration to 2.0.0 to pass
+  without naming a version. Each migration changes guide bytes, manifest and
+  anchors and is done on its own.
 - Local exit status for guides that claim Level 4 is an open compatibility
   question. Under the 1.0.0 and 2.0.0 policies, a guide that declares
   `manifest-url` gets blocking `anchor.independent.missing` in local-file mode
@@ -299,10 +299,10 @@ remaining enforcement is tracked in the current queue):
   declared `egress`, before approving a `code-executing` action. Durable defense;
   consistent with existing egress-enforcement language (`spec.md` section 12).
 
-The planned instruction-surface scanner (see Adoption and distribution work, step 1)
-targets hidden-instruction channels in text and by design vacuously passes a
+The instruction-surface scanner (see Adoption and distribution work, step 1)
+checks characters and by design vacuously passes a
 repository with no hidden text, so it would not by itself flag the 0din repository.
-Extend step 1 with a runtime-primitive dimension: scan the scripts that documented
+A separate tool could cover the runtime-primitive dimension: scan the scripts that documented
 setup commands invoke for fetch-then-execute shapes (pipe-to-interpreter, `base64 -d
 | sh`, `/dev/tcp`, DNS or web fetch into exec). The scanner stays a discovery front
 door, not a conformance gate.
@@ -381,8 +381,8 @@ Candidate work, not a commitment:
   manifest, verifier honors it under stricter checks) is tracked as a
   candidate. No commitment.
 - A future DNS TXT fetcher path that performs client-side DNSSEC validation
-  with a vendored library, as an alternative to the current DoH-resolver
-  reliance on the resolver's `AD` bit. No commitment.
+  with a vendored library, as an alternative to the current DoH
+  lookup, which does not check DNSSEC. No commitment.
 - Self-guide DNS TXT anchor republish automation (evaluated 2026-07-02, not
   changing today; likely stays manual). The `_assistant-guide.guidecheck.org`
   TXT record is updated by hand at each release. The zone is on Namecheap
@@ -422,7 +422,8 @@ audience or the artifact the next step needs. Not commitments.
    artifacts people already publish (`AGENTS.md`, `CLAUDE.md`, README install
    sections, skill files, MCP tool descriptions) for hidden-instruction
    channels: HTML comments, invisible Unicode, CSS-hidden text, escape
-   sequences. A scan must deliver value at zero ecosystem adoption of
+   sequences. Since 3.0.0 it checks characters only (`INTENT.md`, Format over
+   tool, direction 1). A scan must deliver value at zero ecosystem adoption of
    `assistant-guide.txt`; the profile is the remediation path, the scanner is
    the front door.
 2. Python CLI packaging shipped; remaining presentation work: a one-command
@@ -513,8 +514,8 @@ withdrawn without a profile version change.
 ## Implementation work
 
 - Maintain the local-file reference verifier CLI for Levels 1 through 3 and
-  the hosted public-web verifier for Levels 1 through 4 on shared content and
-  provenance checks. Do not extend either verifier to Level 5 runtime
+  the hosted public-web verifier for Levels 1 through 3 on shared content
+  checks. Neither awards Level 4. Do not extend either verifier to Level 5 runtime
   conformance until the supporting fixtures exist.
 - Keep `scripts/eval_guidecheck.py` as a regression harness and reference map,
   not the verifier implementation.

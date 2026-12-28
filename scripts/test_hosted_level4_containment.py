@@ -53,7 +53,7 @@ def dns_answer(digest: str, url: str) -> bytes:
 
 
 class HostedLevel4ContainmentTests(unittest.TestCase):
-    def post(self, data, routes):
+    def post(self, data, routes, gate={"requested_level": 4}):
         calls = []
 
         def fetch(url, request_profile="default", accept_override=None):
@@ -66,7 +66,7 @@ class HostedLevel4ContainmentTests(unittest.TestCase):
             self.fail("unexpected fetch: " + url)
 
         with redirect_stdout(io.StringIO()):
-            request = run_post({"url": VICTIM_URL, "requested_level": 4}, fetch)
+            request = run_post({"url": VICTIM_URL, **gate}, fetch)
         self.assertEqual(request.status, 200)
         self.assertEqual(request.body["outcome"], "evaluated")
         return request.body, calls
@@ -209,7 +209,7 @@ class HostedLevel4ContainmentTests(unittest.TestCase):
                     "https://raw.githubusercontent.com/": lambda u: fetched(u, 404, b""),
                     "https://cloudflare-dns.com/": lambda u: fetched(
                         u, 200, dns_answer(digest, VICTIM_URL), "application/dns-json"),
-                })
+                }, {"required_profile_version": version})
                 self.assertTrue(any("_assistant-guide.victim.example" in c for c in calls))
                 self.assert_contained(body, version, "dns-txt")
                 self.assertEqual(body["summary"]["blocking_findings"], 0)

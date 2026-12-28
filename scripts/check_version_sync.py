@@ -96,7 +96,7 @@ CHECKS: list[tuple[str, str, str]] = [
     ("examples/manifest.txt", r"^profile-version: (\S+)$", LEGACY_VERSION),
     ("docs/index.html", r"v(\d+\.\d+\.\d+)", RELEASE_VERSION),
     ("docs/index.html", r"[Pp]rofile release (\d+\.\d+\.\d+)", PROFILE_VERSION),
-    ("docs/verify/index.html", r"profile (\d+\.\d+\.\d+)", PROFILE_VERSION),
+    ("docs/verify/index.html", r"(?<!Level 3, )profile (\d+\.\d+\.\d+)", PROFILE_VERSION),
     ("docs/verify/index.html", r"v(\d+\.\d+\.\d+)", RELEASE_VERSION),
     (
         "docs/verifier-examples.html",
@@ -249,8 +249,8 @@ def main() -> int:
     )
     if SELF_GUIDE_VERSION != "0.7.1" or SELF_GUIDE_PROFILE_VERSION != "0.7.1" or LEGACY_ENGINE_VERSION != "0.7.1" or STRICT_ENGINE_VERSION != "1.0.0" or CORRECTED_ENGINE_VERSION != "2.0.0":
         failures.append("engine/self-guide profile identities disagree with the versioned contracts")
-    if not re.fullmatch(r"2\.1\.0", GUIDECHECK_VERSION):
-        failures.append("dispatcher must use release version 2.1.0")
+    if not re.fullmatch(r"3\.0\.0", GUIDECHECK_VERSION):
+        failures.append("dispatcher must use release version 3.0.0")
     if LATEST_RELEASED_PROFILE_VERSION != CORRECTED_ENGINE_VERSION:
         failures.append("latest released profile must be the corrected 2.0.0 profile")
     if failures:

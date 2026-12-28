@@ -12,7 +12,7 @@ package named `guidecheck` from either. This module only dispatches:
 
 `scan` is the instruction-surface scanner in scripts/guidecheck_scan.py;
 `verify` wraps the existing reference verifier CLI in
-scripts/guidecheck_verify.py without changing its behavior.
+scripts/guidecheck_verify.py.
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ usage: guidecheck <command> [options]
 commands:
   scan <file|dir|https-url>   Scan instruction surfaces (AGENTS.md, CLAUDE.md,
                               READMEs, skill files, assistant-guide.txt,
-                              llms.txt) for hidden-instruction channels.
+                              llms.txt) for characters a reader does not see.
   verify <path>               Verify a local assistant-guide.txt at
                               GuideCheck Levels 1 through 3 (reference
                               verifier; Level 4 is never awarded locally).

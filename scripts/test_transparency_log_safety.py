@@ -55,7 +55,7 @@ class TransparencyLogSafetyTests(unittest.TestCase):
             self.fail("unexpected fetch: " + url)
 
         with redirect_stdout(io.StringIO()):
-            request = run_post({"url": guide_url, "requested_level": 4}, fetch)
+            request = run_post({"url": guide_url, "required_profile_version": version}, fetch)
         self.assertEqual(request.status, 200)
         body = request.body
         self.assertEqual(body["outcome"], "evaluated")
@@ -91,7 +91,7 @@ class TransparencyLogSafetyTests(unittest.TestCase):
                     body = self.verify(version, "https://different.example/log-entry.txt", channel)
                     self.assertEqual(body["guide"]["achieved_level"], 3)
                     self.assertEqual(body["summary"]["blocking_findings"], 0)
-                    self.assertIn("Hash pinned: no\nProceed? yes", body["compact_report"])
+                    self.assertIn(f"Hash pinned: no\nRequired: Level 3, profile {version}\nProceed? yes", body["compact_report"])
                     self.assertEqual([a["channel"] for a in body["cross_channel_anchors"]], [channel])
                     self.assertEqual(body["cross_channel_anchors"][0]["status"], "present-matches")
                     self.assertEqual(body["cross_channel_anchors"][0]["hosted_verification"], "unverified")

@@ -89,6 +89,9 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # Reviewers set on this environment in the repository settings approve each
+    # publish. Without that setting the name alone adds no gate.
+    environment: release
     permissions:
       contents: write       # upload release assets
       id-token: write       # Sigstore keyless OIDC

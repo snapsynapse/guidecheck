@@ -2,8 +2,8 @@
 
 ## What this project is
 
-GuideCheck is a PAICE Foundation open standard: the Human-Verifiable
-Assistant Guide profile. It defines `assistant-guide.txt`, a constrained,
+GuideCheck is an open standard owned by Snap Synapse: the
+Human-Verifiable Assistant Guide profile. It defines `assistant-guide.txt`, a constrained,
 ASCII-only, size-capped plain-text artifact for assistant-facing install,
 implementation, remediation, migration, and operational instructions — one
 that a human can review in full before an AI agent is allowed to act on it.
@@ -12,11 +12,11 @@ approves and the instruction surface an agent executes should be one bounded
 artifact, closing the gap that hidden HTML comments, invisible Unicode,
 CSS-hidden text, or runtime-fetched payloads can otherwise exploit.
 
-Companion tooling: a reference verifier (Levels 1-3 locally, Levels 1-4 via
+Companion tooling: a reference verifier (Levels 1-3, locally and via
 the hosted checker) and, as of 0.7.x, `guidecheck scan`, a standalone
 instruction-surface scanner that checks existing files people already
 publish (AGENTS.md, CLAUDE.md, README, SKILL files, llms.txt,
-assistant-guide.txt) for hidden-instruction channels — designed as a
+assistant-guide.txt) for characters a reader does not see — designed as a
 zero-adoption-cost front door into the standard.
 
 Explicitly out of scope / not claimed: conformance to the profile does not
@@ -51,21 +51,21 @@ qualified ("Conformance is not safety," "preview," "not a commitment").
 Changelog and commit messages favor full sentences explaining rationale, not
 just what changed. This is house style for GuideCheck specifically — treat it
 as the model for any new content in this repo (site copy, docs, release
-notes), rather than a general PAICE-wide default.
+notes), rather than a default for other projects.
 
 ## Key URLs
 
 - Canonical site: https://guidecheck.org/
 - Hosted verifier: https://guidecheck.org/verify
 - Repository: https://github.com/snapsynapse/guidecheck
-- Portfolio: https://paice.foundation/
+- Owner: https://snapsynapse.com/
 - Referenced external incident write-up (motivates the 0.7.0 bounded-execution
   work): https://0din.ai/blog/clone-this-repo-and-i-own-your-machine
 
 ## Current status
 
-The current release is 2.1.0, which evaluates the latest released profile,
-2.0.0; 1.0.0 remains supported as a prior profile (see
+The current release is 3.0.0, which evaluates the latest released profile,
+2.0.0, and blocks older profiles and guides below Level 3 by default; 1.0.0 remains supported as a prior profile (see
 `CHANGELOG.md`). Scanner foundation:
 `guidecheck scan`, an instruction-surface scanner for pre-existing
 AGENTS.md/CLAUDE.md/README/SKILL/llms.txt-style files (2026-07-07).
@@ -87,7 +87,7 @@ records the open question of local exit status for guides that declare
 
 Version-aware dispatch and opt-in 1.0.0 anchor qualification ship in release
 1.0.0. The published self-guide remains 0.7.1. Legacy reports and anchor semantics are
-preserved. Current profile documents live in `profiles/1.0.0/`; validation evidence
+preserved. The 1.0.0 profile documents live in `profiles/1.0.0/`; validation evidence
 and delivery limits are in `docs/anchor-dispatch-validation.md`.
 
 Local bounded-execution findings are implemented in the shared verifier. Pins
