@@ -212,10 +212,10 @@ verify locally against `.github/allowed_signers`; citation metadata is in
   distinguishes the deployed source from that documentation work.
 - The README leads with a captured failed verification and a source-checkout
   trial that repairs the same guide under 2.0.0 (evidence in
-  `docs/readme-trial-evidence-2026-12-04.md`, held by
+  `docs/readme-trial-evidence-2026-12-27.md`, held by
   `scripts/test_readme_trial.py`), and `docs/index.html` links the trial.
-  The trial checks out release tag `v2.1.0`, captured from a fresh GitHub
-  clone on 2026-12-04. Local exit status for 1.0.0 and 2.0.0 guides that declare
+  The trial checks out release tag `v3.0.0`, captured from a fresh GitHub
+  clone on 2026-12-27. Local exit status for 1.0.0 and 2.0.0 guides that declare
   `manifest-url` is an open roadmap question.
 - For security remediation or delivery status, read
   `docs/security/maintenance.md`; `roadmap.md` owns the wider work queue.

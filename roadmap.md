@@ -52,7 +52,7 @@ foundations are not implementation tasks to repeat.
   local audits were re-triaged on 2026-12-04 and 2026-12-27; findings fixed
   since 2.1.0 ship as release 3.0.0 and are listed in the security maintenance
   record and in the changelog. The README trial
-  is pinned to the `v2.1.0` tag (evidence recaptured 2026-12-04).
+  is pinned to the `v3.0.0` tag (evidence recaptured 2026-12-27).
 - DNS anchor parsing policy is an open compatibility decision
   ([diagnostic](docs/dns-anchor-parsing-2026-10-03.md)). No verifier awards
   Level 4, so it affects no result today; settle it with the Level 4 design.

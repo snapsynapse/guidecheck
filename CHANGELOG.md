@@ -4,6 +4,11 @@ All notable changes to GuideCheck's Human-Verifiable Assistant Guide profile and
 
 ## [Unreleased]
 
+### Changed
+
+- The README trial and the homepage example use release 3.0.0, with the output
+  recaptured from a fresh clone of the `v3.0.0` tag.
+
 ## [3.0.0] - 2026-12-27
 
 Software release. The latest released profile remains 2.0.0, and draft profile
