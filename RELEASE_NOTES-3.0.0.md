@@ -8,7 +8,9 @@ same profiles as 2.1.0. The latest released profile remains 2.0.0.
 
 The version number is the software's. Draft profile 3.0.0, the
 `restricted-argv-1` command grammar in `profiles/3.0.0/`, is a separate
-document. It is unreleased, and this release does not change that.
+document. It is unreleased, and this release does not change that. The local CLI
+evaluates a guide under the draft only when the caller names it with
+`--require-profile-version 3.0.0`; otherwise the guide is refused.
 
 Frozen legacy and 1.0.0 evaluators, released profile text, schemas, fixtures and
 the 0.7.1 self-guide are unchanged.
@@ -26,11 +28,12 @@ Level 3 unless told otherwise:
 
 | Finding | Meaning | To accept it on purpose |
 |---|---|---|
-| `gate.profile-superseded` | The guide was evaluated under an older profile, or declares none | `--require-profile-version`, or `required_profile_version` in a hosted request |
+| `gate.profile-superseded` | The guide was evaluated under an older profile | `--require-profile-version`, or `required_profile_version` in a hosted request |
 | `gate.level-not-met` | Nothing else blocks the guide, and its level is below the required one | `--level`, or `requested_level` in a hosted request |
 
 `--allow-legacy` turns the default off in the local CLI. The hosted verifier has
-no such switch. The compact report shows the requirement on a new `Required:`
+no such switch. A guide that declares no version cannot be accepted by naming
+one, so only `--allow-legacy` accepts it. The compact report shows the requirement on a new `Required:`
 line, and `Proceed?` follows it. JSON reports gain a `gate` object.
 
 Guides written for a 0.x profile or 1.0.0 are affected, GuideCheck's own 0.7.1
@@ -43,7 +46,8 @@ with or without `--allow-legacy`.
 ### The scanner checks characters only
 
 `guidecheck scan` reports characters a reader does not see: invisible and
-direction-changing Unicode, control characters and terminal escapes. It no
+direction-changing Unicode, control characters and terminal escapes. Unicode
+spaces and visible characters outside ASCII are counted, not reported. It no
 longer looks for HTML comments or CSS-hidden text, and says so in its output.
 `surface.hidden-html-comment` and `surface.css-hidden-text` are retired;
 `surface.control-character` is new. A gate that relied on comment detection
@@ -52,7 +56,8 @@ needs another tool for it.
 ### Hosted connection errors share one code
 
 A failed name lookup, connection, TLS handshake, timeout or read is reported as
-`fetch-failed`. The codes that named the step are no longer returned.
+`fetch-failed`. The codes that named the step are no longer returned. A malformed
+`requested_level` is refused with `bad-request`.
 
 ## Profile 2.0.0 evaluation
 

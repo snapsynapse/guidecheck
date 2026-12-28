@@ -80,7 +80,7 @@ class SymlinkTests(TreeCase):
         self.assertEqual(code, gs.EXIT_INCONCLUSIVE)
         self.assertNotIn("OUTSIDE_TREE_MARKER", out)
         self.assertIn("CLAUDE.md: symbolic link, not followed and not scanned", out)
-        self.assertIn("1 surface(s) were skipped, truncated or not followed", out)
+        self.assertIn("1 surface(s) were skipped, truncated, not UTF-8 or not followed", out)
 
     def test_surface_reached_through_a_linked_directory_is_not_read(self):
         (self.outside / "README.md").write_text(FLAGGED)
@@ -137,7 +137,7 @@ class BoundedReadTests(TreeCase):
             self.assertEqual(result["summary"]["surfaces_incomplete"], 1)
             _, text, _ = run(str(path))
             self.assertIn("no findings in the first 64 bytes; the rest of the file was not scanned", text)
-            self.assertIn("1 surface(s) were skipped, truncated or not followed", text)
+            self.assertIn("1 surface(s) were skipped, truncated, not UTF-8 or not followed", text)
 
     def test_file_at_the_limit_is_complete(self):
         path = self.repo / "AGENTS.md"
@@ -186,7 +186,7 @@ class BoundedReadTests(TreeCase):
         (self.repo / "AGENTS.md").write_bytes(b"Visible\x00")
         code, out, _ = run(str(self.repo))
         self.assertEqual(code, gs.EXIT_INCONCLUSIVE)
-        self.assertIn("1 surface(s) were skipped, truncated or not followed", out)
+        self.assertIn("1 surface(s) were skipped, truncated, not UTF-8 or not followed", out)
 
 
 class DirectoryInventoryTests(TreeCase):

@@ -17,15 +17,15 @@ foundations are not implementation tasks to repeat.
   draft schemas in `schemas/3.0.0/`, the report invariants, the full evaluator
   in `scripts/guidecheck_restricted.py`, a 22-entry shape registry and a
   137-case fixture suite. `INTENT.md` records Sam's 2026-11-22 and 2026-11-24
-  decisions. The local reference CLI evaluates a guide that declares 3.0.0 and
-  labels the result a draft; the dispatcher refuses 3.0.0 for every other
+  decisions. The local reference CLI evaluates a guide that declares it when the
+  caller names that version, and labels the result a draft; the dispatcher refuses it for every other
   caller, and the hosted verifier keeps refusing it until a release decision.
   Remaining build work, none scheduled: rewrite `verifier-conformance.md`
   section 29 against `fixtures/profiles/3.0.0/` (it still lists 2.0.0 fixture
   names); a second independent conformance pass on the evaluator after
   `7af113f`; prose scans (advisory, warnings only), only if Sam wants them;
   repository-reading mode, so pins stop being reported only as declared. Not
-  started and out of scope until Sam asks: release of 3.0.0 and migration of
+  started and out of scope until Sam asks: release of draft profile 3.0.0 and migration of
   any guide, including the self-guide.
 - Owner directions selected 2026-11-11 (see `INTENT.md`, Format over tool) set
   the order of work: a security containment tranche first; then the Level 3
@@ -36,8 +36,7 @@ foundations are not implementation tasks to repeat.
   untracked like the first. The containment tranche, SEC-015, was pushed and
   deployed on 2026-11-12 (`1377fcc`): the hosted verifier stops awarding
   Level 4 and reports declared anchors as unverified (see the security
-  maintenance record). SEC-003 has since closed (2026-12-04). This entry was added without
-  re-reconciling the rest of the queue below.
+  maintenance record). SEC-003 has since closed (2026-12-04).
 - SEC-002 redirect-body containment was committed, pushed and verified live as
   `96c648e` on 2026-11-08, with regression coverage and an explicit transport-source
   digest expectation. SEC-003 absolute-deadline enforcement followed separately and closed on 2026-12-04; the security maintenance
@@ -47,7 +46,6 @@ foundations are not implementation tasks to repeat.
   (`a632505`).
 - SEC-003 closed 2026-12-04: hosted fetches run in the supervised worker under
   a shared 20-second deadline. See [maintenance](docs/security/maintenance.md).
-  Possible follow-up: report `dns-failed` accurately on the function runtime.
 - The 2026-10-26 audit queue, SEC-001 to SEC-014, closed on 2026-12-04 and
   ships as release 2.1.0 (SEC-005, SEC-006 and SEC-013 closed for profile
   2.0.0; legacy and 1.0.0 stay frozen). The later 2026-11-11 and 2026-11-22
@@ -55,12 +53,9 @@ foundations are not implementation tasks to repeat.
   since 2.1.0 ship as release 3.0.0 and are listed in the security maintenance
   record and in the changelog. The README trial
   is pinned to the `v2.1.0` tag (evidence recaptured 2026-12-04).
-- DNS parser policy remains a bounded compatibility decision behind the
-  security-maintenance queue. The
-  [110-case diagnostic](docs/dns-anchor-parsing-2026-10-03.md) reproduces
-  malformed-field acceptance and order-dependent conflicts across all supported
-  profiles. Prefer an explicitly selected correction; do not change frozen
-  legacy, 1.0.0 or 2.0.0 results without a separate compatibility decision.
+- DNS anchor parsing policy is an open compatibility decision
+  ([diagnostic](docs/dns-anchor-parsing-2026-10-03.md)). No verifier awards
+  Level 4, so it affects no result today; settle it with the Level 4 design.
 - Standards-integration documentation is reconciled around inspectable
   installation. The [OWASP crosswalk](docs/owasp-crosswalk.md) and
   [ACS integration note](docs/acs-integration.md) pin the upstream schemas,
@@ -386,8 +381,8 @@ Candidate work, not a commitment:
   manifest, verifier honors it under stricter checks) is tracked as a
   candidate. No commitment.
 - A future DNS TXT fetcher path that performs client-side DNSSEC validation
-  with a vendored library, as an alternative to the current DoH-resolver
-  reliance on the resolver's `AD` bit. No commitment.
+  with a vendored library, as an alternative to the current DoH
+  lookup, which does not check DNSSEC. No commitment.
 - Self-guide DNS TXT anchor republish automation (evaluated 2026-07-02, not
   changing today; likely stays manual). The `_assistant-guide.guidecheck.org`
   TXT record is updated by hand at each release. The zone is on Namecheap

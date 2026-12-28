@@ -136,7 +136,10 @@ safety claim.
   Level 5 is asserted by a conformant runtime, not by a file.
 
 A guide is not obliged to reach Level 3 in one step. Publishing at Level 1 or
-2 first is a valid and useful state.
+2 first is a valid and useful state. The verifiers block such a guide by default
+since release 3.0.0. Include a metadata block that declares profile 2.0.0, so a
+caller can accept it with `--level` or `requested_level`; a guide that declares no
+version can be accepted only with the local `--allow-legacy`.
 
 For teams seeking the highest guide-file score, the target is Level 4 of 4.
 If verifier output also says `level5_ready: true`, the guide is prepared for a
@@ -182,8 +185,8 @@ spending effort on an unavailable Pages setting or overstating the result.
 
 1. Add the metadata block with all required fields (`spec.md` section 11).
 2. Add the required sections, each restated in the guide's own prose: title,
-   scope, invocation prompt, safety rules, threat model, untrusted content
-   handling, authority statement, and disclaimer (`spec.md` section 10.1).
+   scope, invocation prompt, safety rules, threat model, action classification,
+   untrusted content handling, authority statement, and disclaimer (`spec.md` section 10.1).
 3. Express every substantive action as a structured `[action]` block with
    `id`, `class`, `approval`, and `command` (`spec.md` section 12).
 4. Set `approval: required` on every `privileged`, `destructive`,

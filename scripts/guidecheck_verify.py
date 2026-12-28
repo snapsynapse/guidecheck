@@ -4,7 +4,7 @@ from guidecheck_legacy import *  # Re-export the established helper API.
 import guidecheck_legacy as legacy
 import guidecheck_strict as strict
 import guidecheck_corrected as corrected
-from guidecheck_profiles import ProfileError, select_profile, check_legacy_manifest
+from guidecheck_profiles import DRAFT_PROFILE_VERSION, ProfileError, select_profile, check_legacy_manifest
 from guidecheck_constants import LATEST_RELEASED_PROFILE_VERSION
 from guidecheck_gate import MAX_GUIDE_BYTES, apply_gate
 
@@ -131,15 +131,15 @@ def caller_notes(selection, *, required_profile_version, requested_level, fail_o
             f"exit status 1: achieved Level {achieved} is below the requested Level {requested_level}. "
             f"With --allow-legacy, the report's 'Proceed?' line counts blocking findings only."
         )
-    elif achieved < 3:
-        notes.append(
-            f"exit status 0 at achieved Level {achieved}: required sections and action blocks are "
-            f"checked only at Level 3, so this result does not cover them."
-        )
     elif fail_on_warning and warnings:
         notes.append(
             f"exit status 1: --fail-on-warning with {warnings} warning(s). The report's 'Proceed?' "
             f"line counts blocking findings only and does not reflect --fail-on-warning."
+        )
+    elif achieved < 3:
+        notes.append(
+            f"exit status 0 at achieved Level {achieved}: required sections and action blocks are "
+            f"checked only at Level 3, so this result does not cover them."
         )
     return notes
 
@@ -163,7 +163,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--fail-on-warning", action="store_true", help="Exit nonzero when warnings are present")
     parser.add_argument("--require-profile-version", help=f"Require a supported guide profile version; never reinterpret guide bytes (default: {LATEST_RELEASED_PROFILE_VERSION})")
     parser.add_argument("--allow-legacy", action="store_true",
-                        help="Accept any supported older profile and any level, as releases before 3.0.0 did. The guide's author then decides which checks run.")
+                        help="Accept any supported older profile and any level, as releases before 3.0.0 did. A file over the size limit is still refused. The guide's author then decides which checks run.")
     return parser.parse_args(argv)
 
 
@@ -188,12 +188,18 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     anchor_paths = dict(args.anchor)
+    # A guide's own declaration never selects the draft profile: the caller
+    # has to name it, as with any profile other than the latest released one.
+    names_draft = args.require_profile_version == DRAFT_PROFILE_VERSION
     try:
         evaluation = evaluate_local_file(args.path, args.manifest, anchor_paths,
-                                         required_profile_version=args.require_profile_version, allow_draft=True,
+                                         required_profile_version=args.require_profile_version, allow_draft=names_draft,
                                          refuse_oversize=True)
     except ProfileError as exc:
-        print(f"guidecheck_verify: {exc.code}: {exc.message}", file=sys.stderr)
+        hint = ""
+        if exc.message.endswith(f": {DRAFT_PROFILE_VERSION}") and not args.require_profile_version:
+            hint = f" (an unreleased draft; pass --require-profile-version {DRAFT_PROFILE_VERSION} to evaluate it)"
+        print(f"guidecheck_verify: {exc.code}: {exc.message}{hint}", file=sys.stderr)
         return 2
     except Exception:
         # Guide, manifest and anchor bytes are untrusted. An evaluator fault

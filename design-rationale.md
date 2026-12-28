@@ -108,7 +108,7 @@ The hash identifies which version of the file the verifier checked. It does not 
 
 A manifest served from the same origin as the guide is forge-equivalent to the guide itself: an attacker who controls the web host controls both. The forge cost only rises when the hash is also published on a control plane the web host does not control.
 
-The spec recognizes four independent channels: DNS TXT records, package registry metadata, public repository files, and PGP-signed security.txt. Each has different credentials, typically held by a different team or vendor than the web host. An attacker who wants a clean Level 4 verifier report must compromise the web host AND at least one of these independent channels.
+The legacy spec recognizes DNS TXT records, package registry metadata, public repository files, PGP-signed security.txt and, later, transparency logs as independent channels. From 1.0.0 a repository file corroborates a guide and does not count as independent. Each has different credentials, typically held by a different team or vendor than the web host. An attacker who wants a clean Level 4 verifier report must compromise the web host AND at least one of these independent channels.
 
 Same-origin surfaces (HTML head link tags, HTTP response headers, unsigned security.txt) are permitted for discovery but explicitly do not count as forge-resistant evidence. Calling them out as discovery-only prevents adopters from believing they have raised the forge cost when they have not.
 
@@ -145,7 +145,7 @@ The repository copy serves a different purpose: it gives the verifier and any re
 
 The spec mandates a structured action block (id, class, approval, command, optional cwd, optional egress, optional notes) instead of letting publishers write actions in prose. The reason is enforcement.
 
-Prose-based action descriptions cannot be mechanically checked for missing approval gates. A guide that says "now install the package" in a paragraph might or might not require approval; the verifier cannot tell. A guide that declares the action in a block with class: persistence-changing and approval: required CAN be checked. The verifier flags any privileged, destructive, persistence-changing, or data-accessing action that does not set approval: required as an error.
+Prose-based action descriptions cannot be mechanically checked for missing approval gates. A guide that says "now install the package" in a paragraph might or might not require approval; the verifier cannot tell. A guide that declares the action in a block with class: persistence-changing and approval: required CAN be checked. The verifier flags any privileged, destructive, persistence-changing, data-accessing, or code-executing action that does not set approval: required as an error.
 
 The structure also forces the publisher to think about classification. Writing "destructive" next to a command is harder to do thoughtlessly than burying it in a paragraph.
 

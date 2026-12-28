@@ -340,6 +340,12 @@ def _target_info(url: str | None) -> dict:
     }
 
 
+def _requested_level_problem(payload: dict) -> bool:
+    """A level that is present and is not 1 to 4. Falling back to the default
+    would answer a stricter question than the caller asked, or a looser one."""
+    return payload.get("requested_level") is not None and _requested_level(payload) is None
+
+
 def _requested_level(payload: dict) -> int | None:
     raw_level = payload.get("requested_level")
     valid = isinstance(raw_level, int) and not isinstance(raw_level, bool) and raw_level in (1, 2, 3, 4)
@@ -381,6 +387,8 @@ def _failure_category(outcome: str, findings: list[gv.Finding] | None = None, er
     blocker_ids = [f.id for f in findings or [] if f.severity == "error"]
     if not blocker_ids:
         return "none"
+    if all(fid.startswith("gate.") for fid in blocker_ids):
+        return "below_requested_level" if "gate.level-not-met" in blocker_ids else "profile_superseded"
     if any(fid.startswith("byte-profile.") or fid.startswith("construct.") for fid in blocker_ids):
         return "byte_profile"
     if any(fid.startswith("metadata.") for fid in blocker_ids):
@@ -526,8 +534,20 @@ def _header_findings(fetched) -> list[gv.Finding]:
 _CONNECTION_STAGE_CODES = frozenset({"dns-failed", "connect-failed", "tls", "timeout", "read-failed"})
 
 
-def _reported_fetch_error(exc: FetchError) -> tuple[str, str]:
-    if exc.code in _CONNECTION_STAGE_CODES:
+def _names_an_address(url: str) -> bool:
+    try:
+        ipaddress.ip_address(urlsplit(url).hostname or "")
+    except ValueError:
+        return False
+    return True
+
+
+def _reported_fetch_error(exc: FetchError, url: str) -> tuple[str, str]:
+    # A name that resolves to a non-public address gets the same answer as one
+    # that does not resolve; a non-public address in the URL itself is named.
+    if exc.code in _CONNECTION_STAGE_CODES or (
+        exc.code == "blocked-target" and exc.message.startswith("the host resol") and not _names_an_address(url)
+    ):
         return "fetch-failed", "the URL could not be fetched"
     return exc.code, exc.message
 
@@ -543,7 +563,7 @@ def _content_variation_findings(url: str, fetched, fetch_context: HostedFetchCon
                 "warning",
                 "content variation check could not re-fetch the guide",
                 section="verifier-conformance.9",
-                evidence=_reported_fetch_error(exc)[0],
+                evidence=_reported_fetch_error(exc, url)[0],
             )
         ]
     except Exception:
@@ -584,7 +604,7 @@ def _fetch_text_evidence(
                 severity,
                 f"{evidence_kind} could not be fetched",
                 section="verifier-conformance.22" if evidence_kind == "manifest" else "verifier-conformance.23",
-                evidence=_reported_fetch_error(exc)[0],
+                evidence=_reported_fetch_error(exc, url)[0],
             )
         )
         return None
@@ -1017,7 +1037,8 @@ def _evaluate_fetched(url, checked_url, auto_resolved, fetched, fetch_context, p
         required_profile_version=payload.get("required_profile_version"),
         required_level=_requested_level(payload),
     )
-    return result, achieved_level, findings
+    gated = [gv.Finding(item["id"], item["severity"], item["message"]) for item in result["findings"]]
+    return result, achieved_level, gated
 
 
 class handler(BaseHTTPRequestHandler):
@@ -1111,6 +1132,9 @@ class handler(BaseHTTPRequestHandler):
         if not isinstance(url, str) or not url.strip():
             fail(400, "bad-request", "the body must be JSON with a string url field")
             return
+        if _requested_level_problem(payload):
+            fail(400, "bad-request", "requested_level must be a whole number from 1 to 4")
+            return
         url = url.strip()
 
         if not url.lower().startswith("https://"):
@@ -1131,7 +1155,7 @@ class handler(BaseHTTPRequestHandler):
         try:
             fetched = fetch_context.fetch(checked_url)
         except FetchError as exc:
-            code, message = _reported_fetch_error(exc)
+            code, message = _reported_fetch_error(exc, checked_url)
             fail(400, code, message, log_code=exc.code)
             return
         except Exception:

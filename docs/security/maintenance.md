@@ -14,7 +14,8 @@ without rewriting that audit.
 - SEC-001's hosted-path mitigation was committed and pushed as `08de124`.
   Arbitrary transparency-log URLs are neither fetched nor qualified. The hosted
   handler reports `anchor.transparency-log.unverified`; supported DNS and
-  package-registry anchors remain available. Twenty-eight offline regression
+  package-registry anchors remain available (reported as unverified since
+  SEC-015). Twenty-eight offline regression
   cases cover all eleven supported profiles and positive controls. The trusted
   in-process evaluator interface retains its historical evidence contract.
 - Fixture commit `fad7f72` added two static files without changing verifier
@@ -41,9 +42,6 @@ without rewriting that audit.
   `docs/security/audits/audit-2026-11-11.md`. This record tracks SEC-015 from
   it, below. The findings from it and from the 2026-11-22 audit that were fixed
   on 2026-12-27 are recorded under "Later audit findings fixed on 2026-12-27".
-- As of 2026-11-08, GitHub has no open issues or PRs and thirteen open
-  code-scanning alerts. Those alerts are separate from the audit findings.
-  Successful CodeQL/Scorecard runs do not close either inventory.
 
 ## SEC-002 containment and delivery
 
@@ -261,8 +259,8 @@ stray opener, whole-element consumption, case-insensitive close tags).
 Evidence: `out/security-sec007-2026-12-04/` (local).
 
 The selected direction to reduce the scanner to the deterministic byte check
-(`INTENT.md`, 2026-11-11) would remove these pattern paths altogether; this fix
-does not depend on it.
+(`INTENT.md`, 2026-11-11) was carried out in 3.0.0 and removed
+these pattern paths; the complexity test now covers the character check.
 
 ## SEC-008, SEC-009 and SEC-010 closure
 
@@ -299,7 +297,7 @@ including inside the scheme refusal; a URL with userinfo is refused without
 being echoed or logged. `scripts/test_hosted_request_containment.py` covers
 these cases. Production at `db0ac54` returned both 400s on 2026-12-04.
 Evidence: `out/security-sec011-012-2026-12-04/` (local). The local CLI's
-handling of evaluator faults is a later finding and is not part of SEC-012.
+handling of evaluator faults is not part of SEC-012; it was fixed in 3.0.0.
 
 ## SEC-005, SEC-006 and SEC-013 mitigation
 
@@ -399,7 +397,7 @@ and a 2.0.0 guide that relied on one of these gaps now scores lower.
   responses against one byte budget, and reject a body shorter than its
   `Content-Length`. The hosted verifier reports every connection failure as
   `fetch-failed` with one message; the specific code goes to the product log.
-  Response time can still differ between causes.
+  Accepted limit: response time can still differ between causes.
 - SEC-022, SEC-023: the scanner checks characters only and its output, help and
   documentation say so. Comment, CSS and wording detection are removed.
 - SEC-029, SEC-050: the scanner reports variation selectors, fillers and long
@@ -415,7 +413,7 @@ and a 2.0.0 guide that relied on one of these gaps now scores lower.
   guide text in the report is bounded and printable; metadata URLs reject user
   information, whitespace, backslashes and invalid ports or hostnames, and in
   local evaluation one that cannot be parsed is a finding instead of a failure.
-  The hosted verifier can still refuse such a guide without a report.
+  Accepted limit: the hosted verifier can refuse such a guide without a report.
 - SEC-053: adopter-facing documents state the default gate, the Level 3 cap, the
   unverified anchors, the scanner's limits and that DNSSEC is not checked.
 - SEC-056: an HTML page served in place of the requested file, or a probe that
@@ -436,9 +434,6 @@ for any future release tag, is closed; the release-ref gate must stay in the
 `build` job ahead of any build or signing step. This record names a finding
 from the later audits when it is resolved.
 
-Governance observations, DNS-parser ambiguity, in-memory abuse controls, and
-optional response-header hardening remain separate follow-up in the original
-audit and roadmap. Provider configuration was not re-audited in this tranche.
 Supported transparency-log adapters still need log identity, independence,
 append-only evidence, and guide-entry binding before that channel can qualify.
 

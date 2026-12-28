@@ -87,7 +87,7 @@ records the open question of local exit status for guides that declare
 
 Version-aware dispatch and opt-in 1.0.0 anchor qualification ship in release
 1.0.0. The published self-guide remains 0.7.1. Legacy reports and anchor semantics are
-preserved. Current profile documents live in `profiles/1.0.0/`; validation evidence
+preserved. The 1.0.0 profile documents live in `profiles/1.0.0/`; validation evidence
 and delivery limits are in `docs/anchor-dispatch-validation.md`.
 
 Local bounded-execution findings are implemented in the shared verifier. Pins

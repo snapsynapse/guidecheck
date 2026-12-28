@@ -281,16 +281,16 @@
 
     <h2>What a verifier reports</h2>
     <p>A GuideCheck conformance claim is valid only when backed by verifier output, the guide SHA-256, the achieved level, and the findings. <code>level5_ready</code> is evaluated only for a Level 4 result. This verifier does not award Level 4, so it always reports that field as false. A true value would mean the guide is prepared for a Level 5 runtime check, not that Level 5 was achieved.</p>
-    <p>Example legacy report, whose engine identity remains 0.7.1:</p>
-    <pre>verifier: human-verifiable-assistant-guide-verifier 0.7.1
-guide-url: https://example.com/.well-known/assistant-guide.txt
-guide-sha256: a1b2c3d4 ... (review the guide before use)
-achieved-level: 3
-level5-ready: false
-findings:
-  - 0 blocking
-  - 1 advisory: last-reviewed older than 90 days
-note: conformance is not safety</pre>
+    <p>Example compact report for a guide that declares 0.7.1, when the caller requires that version. Without that, the last line reads <code>Proceed? no</code>:</p>
+    <pre>Verifier: guidecheck-reference-local 0.7.1
+Guide: assistant-guide.txt
+Level: 3
+SHA-256: 4b30202c809a3db037290371da8fed6a9681255199e0e19cfe1a0a7fc1d5df9e
+Blocking findings: 0
+Warnings: 0
+Hash pinned: no
+Required: Level 3, profile 0.7.1
+Proceed? yes</pre>
 
     <h2>Conformance is not safety</h2>
     <p>A passing result, at any level, does not mean a guide is safe to follow or that its publisher is trustworthy. It means the file has the form the profile requires. Read the guide in full, apply the security practices a competent operator would already apply, and keep the human in the approval loop.</p>

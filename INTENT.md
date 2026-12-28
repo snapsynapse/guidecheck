@@ -99,7 +99,7 @@ edited.
 
 Decided by Sam on 2026-09-07: preserve frozen legacy reports and add an explicitly selected corrected evaluation path. The September 7 detector review reproduced negation false positives, affirmative-instruction false negatives, and unpinned script-dispatch gaps. These are maintenance of existing content-check obligations, not authority to silently alter a published evaluation contract.
 
-Existing supported profile behavior, findings, levels, report identity, and exit semantics remain frozen. Decided by Sam on 2026-12-04: the 2.0.0 corrected evaluator is not frozen against its own profile text. Where the code allowed what released profile 2.0.0 forbids (SEC-005, SEC-006, SEC-013), release 2.1.0 brings the code in line with the text; legacy and 1.0.0 evaluation stay frozen. Decided by Sam on 2026-12-27: the freeze covers evaluators and released contracts, not what the verifiers accept by default. From software release 3.0.0 the callers around the evaluators (the local CLI and the hosted handler) block a guide evaluated under an older profile, a guide below Level 3, and an oversized file, and a caller opts out by name or with `--allow-legacy`. This replaces the 2026-09-07 position that exit semantics stay fixed; the frozen evaluators, their findings and their levels are unchanged. The corrected path has explicit 2.0.0 selection and `corrected-content-1` policy identity, as defined in `docs/corrected-content-policy-2026-09-07.md`. This does not revise the strict 1.0.0 policy, which reuses legacy content checks. Delivery evidence is recorded separately from release metadata.
+Existing supported profile behavior, findings, levels, report identity, and exit semantics remain frozen. Decided by Sam on 2026-12-04: the 2.0.0 corrected evaluator is not frozen against its own profile text. Where the code allowed what released profile 2.0.0 forbids (SEC-005, SEC-006, SEC-013), release 2.1.0 brings the code in line with the text; legacy and 1.0.0 evaluation stay frozen. Decided by Sam on 2026-12-27: the freeze covers evaluators and released contracts, not what the verifiers accept by default. From software release 3.0.0 the callers around the evaluators (the local CLI and the hosted handler) block a guide evaluated under an older profile or below Level 3, and a caller opts out by name or with `--allow-legacy`. A file over the size limit is always refused, and the unreleased draft profile runs only when a caller names it. This replaces the 2026-09-07 position that exit semantics stay fixed; the frozen evaluators, their findings and their levels are unchanged. The corrected path has explicit 2.0.0 selection and `corrected-content-1` policy identity, as defined in `docs/corrected-content-policy-2026-09-07.md`. This does not revise the strict 1.0.0 policy, which reuses legacy content checks. Delivery evidence is recorded separately from release metadata.
 
 Sam also decided on 2026-09-07 that an unresolved execution target blocks Level 3 acceptance on the corrected path. The guide must establish the effective target and satisfy the applicable pinning contract. A declared hash alone cannot resolve an unidentified target. This requirement does not change any released legacy or 1.0.0 evaluation.
 
@@ -154,22 +154,22 @@ build, then promotion planning. Direction 3 has no implementation
 scheduled.
 
 Direction 1 was carried out on 2026-12-27 at Sam's direction, in software release
-3.0.0. The scanner checks characters only: it reports every code point that does
-not show as itself, counts visible characters outside ASCII without reporting
+3.0.0. The scanner checks characters only: it reports code points that
+have no visible form, counts other characters outside ASCII without reporting
 them, and no longer looks for HTML comments, hidden CSS or wording.
 
 Decided by Sam on 2026-11-22: direction 2 is maintenance of the existing Level 3
 obligation, delivered as an opt-in profile as the September 7 corrected-content
-work was. The Level 3 command rules of the released profiles do not hold against
-a hostile author, and correcting that is upkeep of what Level 3 already claims.
+work was. The Level 3 command rules of the released profiles work from lists and
+cannot be complete against a hostile author, and improving that is upkeep of what Level 3 already claims.
 
 Decided by Sam on 2026-11-24, for the 3.0.0 draft: the fail-closed choices
 from the independent conformance review stand as implemented (an action that
 declares `env` is opaque; the `curl` shapes carry `-q`; the read-only `git`
 shapes stay listed with repository git configuration stated as residual risk),
 and the session's registry contents stand as committed. The hosted verifier
-keeps refusing 3.0.0 until a release decision. Release of 3.0.0 and migration
-of any guide are not started.
+keeps refusing draft profile 3.0.0 until a release decision. Release of that
+profile and migration of any guide are not started.
 
 Level 5 ownership is unchanged. The landscape review found no runtime that meets
 the Level 5 requirements; the missing piece is a guide-aware driver, not a

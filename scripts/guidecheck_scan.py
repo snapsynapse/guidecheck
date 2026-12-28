@@ -204,11 +204,12 @@ class SurfaceReport:
     skipped: str | None = None
     truncated: bool = False
     visible_non_ascii: int = 0
+    undecodable: bool = False
 
     @property
     def incomplete(self) -> bool:
         """True when some or all of the surface's bytes were not scanned."""
-        return self.skipped is not None or self.truncated
+        return self.skipped is not None or self.truncated or self.undecodable
 
     def as_dict(self) -> dict[str, object]:
         result: dict[str, object] = {
@@ -223,6 +224,8 @@ class SurfaceReport:
         if self.truncated:
             # sha256 and bytes describe the scanned prefix, not the whole file.
             result["truncated"] = True
+        if self.undecodable:
+            result["undecodable"] = True
         return result
 
 
@@ -334,6 +337,34 @@ def _joiner_neighbor(ch: str) -> bool:
     return _category(ch) in ("Lo", "Lm", "Mn", "Mc", "So", "Sk")
 
 
+# Khmer, Thai, Lao and Myanmar are written without spaces between words, and
+# U+200B marks where a line may break.
+_NO_SPACE_SCRIPTS = ((0x0E01, 0x0EFF), (0x1000, 0x109F), (0x1780, 0x17FF))
+
+
+def _is_no_space_letter(ch: str) -> bool:
+    return bool(ch) and any(low <= ord(ch) <= high for low, high in _NO_SPACE_SCRIPTS)
+
+
+_RIGHT_TO_LEFT_RE = re.compile("[\u0590-\u061b\u061d-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]")
+
+
+def _right_to_left_lines(text: str) -> "callable[[int], bool]":
+    """A test for whether the line at an offset holds right-to-left text."""
+    known = (-1, -1, False)
+
+    def test(offset: int) -> bool:
+        nonlocal known
+        if not known[0] <= offset < known[1]:
+            start = text.rfind("\n", 0, offset) + 1
+            end = text.find("\n", offset)
+            end = len(text) if end < 0 else end
+            known = (start, end, _RIGHT_TO_LEFT_RE.search(text, start, end) is not None)
+        return known[2]
+
+    return test
+
+
 def _is_ordinary_run(run: str, before: str, after: str) -> bool:
     """Whether emoji or a script's own spelling explains a whole unseen run."""
     if before == FLAG_BASE and run in FLAG_TAGS:
@@ -342,6 +373,8 @@ def _is_ordinary_run(run: str, before: str, after: str) -> bool:
         return any("\u2801" <= ch <= "\u28ff" for ch in (before, after))
     if len(run) <= MAX_JOINER_RUN and all(ord(ch) in DIRECTION_MARKS for ch in run):
         return any(ch and unicodedata.bidirectional(ch) in ("R", "AL", "AN") for ch in (before, after))
+    if run == "\u200b" and _is_no_space_letter(before) and _is_no_space_letter(after):
+        return True
     selected = _selector_belongs(ord(run[0]), before, after)
     joiners = run[1:] if selected else run
     if not joiners:
@@ -382,6 +415,7 @@ def check_unseen_characters(text: str, surface: str, index: LineIndex, findings:
     hits: list[tuple[int, str]] = []
     escapes = [match.span() for match in ANSI_ESCAPE_RE.finditer(text)]
     escape = 0
+    in_right_to_left_line = _right_to_left_lines(text)
     for match in UNSEEN_RUN_RE.finditer(text):
         start, end = match.span()
         if file_start and start == 0 and text[0] == "\ufeff":
@@ -390,6 +424,8 @@ def check_unseen_characters(text: str, surface: str, index: LineIndex, findings:
                 continue
         if _is_ordinary_run(text[start:end], text[start - 1 : start], text[end : end + 1]):
             continue
+        if end - start == 1 and ord(text[start]) in DIRECTION_MARKS and in_right_to_left_line(start):
+            continue  # one mark beside a number or Latin word in such text
         for offset in range(start, end):
             while escape < len(escapes) and escapes[escape][1] <= offset:
                 escape += 1
@@ -524,34 +560,139 @@ def _escaped_strings(text: str):
                     yield match.start(), decoded
 
 
-# A quoted scalar starts at the beginning of a line or after an indicator, so
-# quotes inside plain text are not strings.
-_YAML_QUOTED_RE = re.compile(
-    r"""(?:^|[:\-?\[{,])[ \t]*(?:"(?P<value>(?:[^"\\]|\\.)*)(?:"|\\?\Z)|'(?:[^']|'')*(?:'|\Z))""", re.MULTILINE | re.DOTALL)
-_YAML_BLOCK_RE = re.compile(r"(?:^|[:\-][ \t])[ \t]*[|>][0-9+\-]{0,2}[ \t]*(?:#.*)?$")
+_YAML_PROPERTY_RE = re.compile(r"(?:[!&][^\s\[\]{},]*[ \t]+)+")
+_YAML_DOUBLE_RE = re.compile(r'"(?P<value>(?:[^"\\]|\\.)*)(?:"|\\?\Z)', re.DOTALL)
+_YAML_SINGLE_RE = re.compile(r"'(?:[^']|'')*'")
+_YAML_BLOCK_RE = re.compile(r"[|>][0-9+\-]{0,2}[ \t]*(?:#[^\n]*)?\r?(?:\n|\Z)")
+# A plain scalar runs to a key's colon, a comment or the end of the line, and
+# inside brackets also to the next indicator.
+_YAML_PLAIN_RE = re.compile(r":(?=[ \t\r\n]|\Z)|[ \t]#|\n")
+_YAML_PLAIN_FLOW_RE = re.compile(r":(?=[ \t\r\n,\[\]{}\"']|\Z)|[ \t\n]#|[,\[\]{}]")
+
+
+def _fold_yaml_lines(raw: str) -> str:
+    """Join the lines of a double-quoted scalar as a loader does."""
+    parts: list[str] = []
+    for number, line in enumerate(raw.split("\n")):
+        if number:
+            line = line.lstrip(" \t")
+        line = line.rstrip(" \t\r")
+        # An odd number of trailing backslashes escapes the line break.
+        if (len(line) - len(line.rstrip("\\"))) % 2:
+            parts.append(line[:-1])
+        else:
+            parts.append(line + " ")
+    return "".join(parts)
 
 
 def _escaped_yaml_strings(text: str, start: int, end: int):
-    """Decode double-quoted scalars. Block, single-quoted and plain scalars
-    keep their backslashes when loaded, so they are left as written."""
-    kept = []
-    block_indent = None
-    for line in text[start:end].splitlines(keepends=True):
-        indent = len(line) - len(line.lstrip(" "))
-        if block_indent is not None and (not line.strip() or indent > block_indent):
-            kept.append(" " * (len(line) - 1) + "\n")
+    """Decode double-quoted scalars in one pass over the front matter.
+
+    Comments, block, single-quoted and plain scalars keep their backslashes
+    when loaded, so they are stepped over, and a quote inside one of them does
+    not open a string. A quoted scalar that is never closed runs to the end.
+    """
+    body = text[start:end]
+    size = len(body)
+    position = 0
+    line_start = 0
+    depth = 0  # open flow brackets
+    owner = -1  # column of the key or dash the current value belongs to
+    plain = False  # inside a plain scalar that may continue on the next line
+    single_closes = True
+    while position < size:
+        ch = body[position]
+        if ch == "\n":
+            position += 1
+            line_start = position
+            while position < size and body[position] == " ":
+                position += 1
+            if position < size and body[position] not in "\r\n" and not depth:
+                if plain and position - line_start > owner:
+                    newline = body.find("\n", position)
+                    comment = body.find(" #", position, newline if newline >= 0 else size)
+                    plain = comment < 0
+                    position = newline if newline >= 0 else size
+                    continue
+                plain = False
+                owner = position - line_start
             continue
-        block_indent = indent if _YAML_BLOCK_RE.search(line.rstrip("\r\n")) else None
-        kept.append(line)
-    for match in _YAML_QUOTED_RE.finditer("".join(kept)):
-        raw = match.group("value")
-        if raw and "\\" in raw:
-            first, *rest = raw.split("\n")
-            folded = first
-            for line in rest:
-                line = line.strip(" \t\r")
-                folded = folded[:-1] + line if folded.endswith("\\") else folded.rstrip(" \t\r") + " " + line
-            yield start + match.start("value"), _decode_yaml_string(folded)
+        if ch in " \t\r":
+            position += 1
+            continue
+        if ch == "#" and (position == 0 or body[position - 1] in " \t\n"):
+            newline = body.find("\n", position)
+            position = newline if newline >= 0 else size
+            plain = False
+            continue
+        if depth and plain and ch not in ",[]{}":
+            match = _YAML_PLAIN_FLOW_RE.search(body, position)
+            position = match.start() + (0 if match.group() in tuple(",[]{}") else 1) if match else size
+            plain = bool(match) and match.group() not in {":"} and match.group()[-1:] != "#" and match.group() not in tuple(",[]{}")
+            continue
+        if ch in "[{":
+            depth, plain, position = depth + 1, False, position + 1
+            continue
+        if depth and ch in "]},":
+            depth, plain, position = depth - (ch != ","), False, position + 1
+            continue
+        if ch in "-?:" and body[position + 1:position + 2] in {" ", "\t", "\r", "\n", ""}:
+            if not depth and ch != ":":
+                owner = position - line_start
+            plain, position = False, position + 1
+            continue
+        if ch == ":" and depth:
+            plain, position = False, position + 1
+            continue
+        properties = _YAML_PROPERTY_RE.match(body, position)
+        if properties:
+            position = properties.end()
+            continue
+        if ch == '"':
+            match = _YAML_DOUBLE_RE.match(body, position)
+            raw = match.group("value")
+            if "\\" in raw:
+                yield start + match.start("value"), _decode_yaml_string(_fold_yaml_lines(raw))
+            position = match.end()
+            newline = body.rfind("\n", match.start(), position)
+            line_start = newline + 1 if newline >= 0 else line_start
+            continue
+        if ch == "'" and single_closes:
+            match = _YAML_SINGLE_RE.match(body, position)
+            if match:
+                position = match.end()
+                newline = body.rfind("\n", match.start(), position)
+                line_start = newline + 1 if newline >= 0 else line_start
+                continue
+            single_closes = False  # nothing later closes one either
+        if ch in "|>" and not depth and _YAML_BLOCK_RE.match(body, position):
+            position = body.find("\n", position)
+            while 0 <= position < size:
+                line_start = position + 1
+                newline = body.find("\n", line_start)
+                line = body[line_start:newline if newline >= 0 else size]
+                if line.strip() and len(line) - len(line.lstrip(" ")) <= owner:
+                    break
+                position = newline
+            if position < 0:
+                return
+            continue
+        # A plain scalar, which may turn out to be a key.
+        column = position - line_start
+        match = (_YAML_PLAIN_FLOW_RE if depth else _YAML_PLAIN_RE).search(body, position)
+        if match is None:
+            return
+        found = match.group()
+        if found == ":":
+            if not depth:
+                owner = column
+            position, plain = match.end(), False
+        elif found == "\n":
+            position, plain = match.start(), True
+        elif found[-1] == "#":
+            position, plain = match.start() + 1, False
+        else:
+            position, plain = match.start(), False
 
 
 def scan_text(text: str, surface: str) -> list[ScanFinding]:
@@ -581,10 +722,15 @@ def scan_bytes(data: bytes, surface: str) -> SurfaceReport:
             size=len(data),
             skipped="binary content (NUL bytes); not scanned",
         )
-    text = data.decode("utf-8", errors="replace")
+    # Bytes that are not UTF-8 have no agreed character. A terminal may act on
+    # one (0x9B starts an escape sequence), so the surface cannot be clean.
+    try:
+        text, undecodable = data.decode("utf-8"), False
+    except UnicodeDecodeError:
+        text, undecodable = data.decode("utf-8", errors="ignore"), True
     return SurfaceReport(
         surface=surface, sha256=digest, size=len(data), findings=scan_text(text, surface),
-        visible_non_ascii=sum(1 for _ in VISIBLE_NON_ASCII_RE.finditer(text)),
+        visible_non_ascii=sum(1 for _ in VISIBLE_NON_ASCII_RE.finditer(text)), undecodable=undecodable,
     )
 
 
@@ -790,6 +936,8 @@ def print_report(report: SurfaceReport) -> None:
         print(f"{surface}: skipped ({report.skipped})")
         return
     partial = f" in the first {report.size} bytes; the rest of the file was not scanned" if report.truncated else ""
+    if report.undecodable:
+        partial += "; some bytes are not UTF-8 and were not checked"
     if not report.findings:
         print(f"{surface}: no findings{partial}{_visible_note(report)}")
         return
@@ -840,7 +988,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
             "discovered surface was read in full and no such character was "
             "found; it does not mean the input is safe. Exit status 1 means "
             "something was found, 2 means a usage or fetch error, and 3 means "
-            "nothing was found but some surface was skipped, truncated, not "
+            "nothing was found but some surface was skipped, truncated, not UTF-8, not "
             "followed or not fetched, so the result is inconclusive. A "
             "directory scan reads only these names, outside vendored and build "
             "folders: " + ", ".join(sorted(SURFACE_FILENAMES)) + ", *"
@@ -905,7 +1053,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"\nNo findings across {len(reports)} {surfaces_word}.")
     incomplete = incomplete_count(reports, fetch_notes, not_followed)
     if not args.json and incomplete:
-        how = "could not be fetched or were not read in full" if fetch_notes else "were skipped, truncated or not followed"
+        how = "could not be fetched or were not read in full" if fetch_notes else "were skipped, truncated, not UTF-8 or not followed"
         print(f"{incomplete} surface(s) {how}; this result does not cover them.")
     if total:
         return EXIT_FINDINGS

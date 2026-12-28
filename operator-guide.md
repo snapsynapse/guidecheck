@@ -57,7 +57,8 @@ guide scores against the profile.
   actually have. A guide written for `>=2.3.0, <3.0.0` is not a guide for your
   `3.1.0` install.
 - Check `status` and `valid-until`. A `deprecated` or expired guide is a stop,
-  not a warning.
+  not a warning. The verifier reports a deprecated guide only as a warning, so
+  check it yourself.
 - Decide your tolerance per action class before you start. Pre-committing to
   "I will not approve any `privileged` action today" prevents in-the-moment
   approval drift.

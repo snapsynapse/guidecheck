@@ -20,14 +20,15 @@ August 3. The exact identifiers remain unverified: on October 3 the linked
 download returned an HTML page titled `No Access`, not the advertised document.
 The initiative page lists LLM workstream names but does not establish their
 edition. Do not relabel 2025 identifiers as 2026. This bounded source-access
-gap is tracked in the [roadmap](../roadmap.md#current-work-queue-reconciled-2026-10-03).
+gap is tracked in the [roadmap](../roadmap.md#current-work-queue-reconciled-2026-12-27).
 
 ## Control status
 
 Each row states what GuideCheck delivers today and what it does not.
 
 - Delivered: a verifier checks the guide bytes today and emits the listed
-  finding ids. Static fixtures pin the expected result.
+  finding ids. Static fixtures pin the expected result. A refused fetch is a
+  request error in the hosted verifier; `fetch.ssrf.*` names it in the fixtures.
 - Runtime-dependent: GuideCheck supplies a declared contract, but only a
   conformant runtime can enforce it. No Level 5 runtime conformance claim
   exists yet.

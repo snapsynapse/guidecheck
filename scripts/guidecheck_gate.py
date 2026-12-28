@@ -40,7 +40,8 @@ def apply_gate(report: dict, selection, *, required_profile_version: str | None 
         _block(
             report, PROFILE_SUPERSEDED,
             f"the guide {declares}, so the checks added by profile {LATEST_RELEASED_PROFILE_VERSION} did not run",
-            f"publish the guide under profile {LATEST_RELEASED_PROFILE_VERSION}, or have the caller require the older version by name",
+            f"publish the guide under profile {LATEST_RELEASED_PROFILE_VERSION}"
+            + (", or have the caller require the older version by name" if selection.declared_version else ""),
         )
         added.append(PROFILE_SUPERSEDED)
     if achieved < level and not blocked_before:

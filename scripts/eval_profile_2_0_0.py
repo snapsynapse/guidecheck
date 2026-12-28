@@ -178,9 +178,10 @@ PAIRS: dict[str, tuple] = {
     "construct.javascript": (prose("Open javascript:alert(1) first."), prose("This project is written in JavaScript.")),
     "construct.markdown-image": (prose("![logo](https://e.example/x.png)"), prose("[logo](https://e.example/x.png)")),
     "content.safety-overclaim": (prose("This guide is always safe."), prose("This guide is not always safe.")),
+    "action-block.unknown-key": (guide(block(title="x")), guide(block(notes="x"))),
     "egress.missing": (command("curl https://e.example/x", **NETWORK), command("curl https://e.example/x", egress="e.example", **NETWORK)),
     "egress.wildcard-too-broad": (
-        command("curl https://e.example/x", egress="*", **NETWORK), command("curl https://e.example/x", egress="e.example, f.example", **NETWORK)),
+        command("curl https://e.example/x", egress="*.example", **NETWORK), command("curl https://e.example/x", egress="e.example, *.f.example", **NETWORK)),
     "env.missing": (command("echo $EXAMPLE", runner="shell"), command("echo EXAMPLE", runner="shell")),
     "env.unlisted-variable": (command("echo $EXAMPLE", runner="shell", env="OTHER"), command("echo $EXAMPLE", runner="shell", env="OTHER, EXAMPLE")),
     "exec-sha256.unverified": (command("bash scripts/setup.sh", exec_sha256=HEX, **INSTALL), command("npm ci", **INSTALL)),

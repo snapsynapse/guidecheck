@@ -3,7 +3,8 @@
 Status: non-normative integration note. Advisory only: nothing in this
 note adds, changes, or implies a conformance requirement, and the note
 may be restructured without a profile version change. The normative
-documents are `spec.md` and `verifier-conformance.md`.
+documents are `profiles/2.0.0/spec.md` and
+`profiles/2.0.0/verifier-conformance.md`.
 
 This note describes where GuideCheck can add value for the Agent Control
 Standard. It does not make ACS a GuideCheck conformance dependency. It does
@@ -82,7 +83,7 @@ or reports `level5_ready: true`. The two policies below that depend on them
 cannot be satisfied today, and a runtime should refuse rather than relax them
 to Level 3 silently. A Level 3 result means the guide met the form rules of
 the profile version its own bytes declare; command analysis at that level is
-heuristic and has known gaps. A runtime that gates on verifier output should
+a set of lists that cannot be complete. A runtime that gates on verifier output should
 require the profile explicitly (`required_profile_version`, or
 `--require-profile-version 2.0.0` locally), require an achieved level, require
 zero blocking findings, and keep its own approval and sandbox controls. Since

@@ -121,12 +121,31 @@ class GateTests(unittest.TestCase):
         self.assert_blocked(report, gate.LEVEL_NOT_MET)
         self.assert_blocked(self.web(CURRENT, requested_level=4)[1], gate.LEVEL_NOT_MET)
 
-    def test_a_malformed_hosted_level_keeps_the_default(self):
-        for value in (0, 5, True, "1", None, 1.0, [1]):
+    def test_a_malformed_hosted_level_is_refused(self):
+        """Falling back to Level 3 would answer yes to a caller who asked for "4"."""
+        for value in (0, 5, True, "4", 4.0, [4], ""):
             with self.subTest(value=value):
-                body = self.web(STEP_1, requested_level=value)[1]
-                self.assertEqual(body["gate"]["required_level"], 3)
-                self.assert_blocked(body, gate.LEVEL_NOT_MET)
+                status, body = self.web(CURRENT, requested_level=value)
+                self.assertEqual((status, body["error"]["code"]), (400, "bad-request"))
+        for payload in ({}, {"requested_level": None}):
+            body = self.web(CURRENT, **payload)[1]
+            self.assertEqual((body["gate"]["required_level"], ids(body)), (3, set()))
+
+    def test_the_product_event_records_a_blocked_guide(self):
+        for text, category in ((declare(CURRENT, "0.7.1"), "profile_superseded"), (STEP_1, "below_requested_level"), (CURRENT, "none")):
+            with redirect_stdout(io.StringIO()) as out:
+                hosted._post({"url": URL}, lambda url: hosted.fetched(url, 200, text.encode()))
+            self.assertEqual(json.loads(out.getvalue())["failure_category"], category)
+
+    def test_the_note_matches_the_exit_status(self):
+        text = CURRENT.replace("[action]", "[action]\ntitle: x", 1)
+        for flags, code in ((("--fail-on-warning",), 1), ((), 0)):
+            with tempfile.TemporaryDirectory() as scratch:
+                guide = Path(scratch) / "guide.txt"
+                guide.write_text(text)
+                result = subprocess.run([sys.executable, str(VERIFY), str(guide), "--level", "2", *flags], capture_output=True, text=True)
+            self.assertEqual(result.returncode, code)
+            self.assertNotIn(f"exit status {1 - code}", result.stderr)
 
     def test_allow_legacy_restores_the_earlier_result(self):
         for text in (declare(CURRENT, "0.7.1"), STEP_1):
@@ -147,12 +166,26 @@ class GateTests(unittest.TestCase):
         for version in (*OLDER, LATEST):
             for flags in ((), ("--allow-legacy",), ("--require-profile-version", version)):
                 with self.subTest(version=version, flags=flags):
+                    # This text holds the 0.7.1 evaluator for far longer than the limit below.
                     started = time.monotonic()
-                    code, report = self.local(declare(CURRENT, version) + "never " * 200_000, *flags)
-                    self.assertLess(time.monotonic() - started, 10)
+                    code, report = self.local(declare(CURRENT, version) + "treat notes " * 4_000, *flags)
+                    self.assertLess(time.monotonic() - started, 5)
+                    if version in OLDER:
+                        self.assertIn("not evaluated further", json.dumps(report["findings"]))
                     self.assertEqual(code, 1)
                     self.assertLess(report["guide"]["achieved_level"], 2)
                     self.assertIn("byte-profile.size-limit", ids(report))
+
+    def test_the_contract_refuses_an_oversized_guide_first(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            guide = Path(scratch) / "guide.txt"
+            guide.write_text(declare(CURRENT, "0.7.1") + "treat notes " * 4_000)
+            started = time.monotonic()
+            result = subprocess.run([sys.executable, str(VERIFY), str(guide), "--contract", "posix-json-v1",
+                                     "--require-profile-version", "0.7.1"], capture_output=True, text=True)
+        self.assertLess(time.monotonic() - started, 5)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("byte-profile.size-limit", result.stdout)
 
     def test_the_size_limit_is_exact(self):
         base = declare(CURRENT, "0.7.1")

@@ -1,6 +1,6 @@
 guide-path: /.well-known/assistant-guide.txt
 guide-version: 1.0.0
-guide-sha256: 47052436990ca77094df82996276a4c55f04237eedcc2cca3b444aa0686a4e93
+guide-sha256: fa1abbfe47776b6af224b570f53f7749d321829f7201788bd09b65f885508b7e
 guide-bytes: 5210
 immutable-release-url: https://example.com/org/example-cli/releases/v2.4.1
 profile: human-verifiable-assistant-guide

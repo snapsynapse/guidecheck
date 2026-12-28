@@ -3,7 +3,8 @@
 Status: non-normative integration note. Advisory only: nothing in this
 note adds, changes, or implies a conformance requirement, and the note
 may be restructured without a profile version change. The normative
-documents are `spec.md` and `verifier-conformance.md`.
+documents are `profiles/2.0.0/spec.md` and
+`profiles/2.0.0/verifier-conformance.md`.
 
 This note describes where GuideCheck can add value for Agent2Agent protocol
 implementations and deployments. It does not make A2A a GuideCheck conformance

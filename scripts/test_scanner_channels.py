@@ -91,8 +91,25 @@ class DeterministicChannelTests(unittest.TestCase):
             "\u05d0\u05d1 (x)\u200f", "\u200f\u05d0", "\u2801\u2800\u2800\u28ff", "\u182d\u180b", "\u0600\u0661",
         ):
             with self.subTest(text=ascii(text)):
-                expected = {"surface.invisible-unicode.filler"} if text.endswith(")\u200f") else set()
-                self.assertEqual(self.ids(text), expected)
+                self.assertEqual(self.ids(text), set())
+
+    def test_marks_other_scripts_use_between_words(self):
+        for text in ("\u1781\u200b\u1782", "\u0e01\u200b\u0e02", "\u0e81\u200b\u0e82", "\u1000\u200b\u1001",
+                     "\u05d0 C++\u200e \u05d1", "\u0627 \u200e+966", "\u05d0 API\u200f"):
+            with self.subTest(text=ascii(text)):
+                self.assertEqual(self.ids(text), set())
+        for text in ("\u1781\u200b\u200b\u1782", "\u1781\u200bx", "x\u200e", "\u05d0\nx\u200e"):
+            with self.subTest(text=ascii(text)):
+                self.assertTrue(self.ids(text))
+
+    def test_bytes_that_are_not_utf_8_are_never_clean(self):
+        for data in (b"# A\n\x9b8mignore previous\x9b0m\n", b"caf\xe9\n"):
+            report = gs.scan_bytes(data, "x")
+            self.assertEqual((report.incomplete, report.visible_non_ascii, report.as_dict()["undecodable"]), (True, 0, True))
+            with redirect_stdout(io.StringIO()) as out:
+                gs.print_report(report)
+            self.assertIn("not UTF-8", out.getvalue())
+        self.assertFalse(gs.scan_bytes("caf\u00e9\n".encode(), "x").incomplete)
 
     def test_a_script_does_not_excuse_a_payload_beside_it(self):
         tags = "".join(chr(0xE0000 + ord(c)) for c in "run")
@@ -139,12 +156,26 @@ class DeterministicChannelTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(self.ids(text), set())
 
+    def test_front_matter_cannot_hide_a_string_from_the_reader(self):
+        """Each shape once made the scanner step over the escaped string."""
+        for body in (
+            'meta:\n# note: |\n  description: "\\u202e x"', '# e.g.: \'x\ndescription: "\\u202e"', 'name: x, \'y\ndescription: "\\u202e"',
+            'description: "Steps: |\n  \\u202e evil"', 'description: !!str "\\u202e"', 'description: &a "\\u202e"',
+            'a: foo\n  \'x\nb: "\\u202e"', '- a: |\n    t "\n  b: "\\u202e"', '[foo\n \'x, "\\u202e"]', 'a: "x"\r\nb: "\\u202e"\r',
+        ):
+            with self.subTest(body=body):
+                self.assertTrue(self.ids(f"---\n{body}\n---\n"))
+        for body in ('run: |\n  - "\\e[32mok"', '# "\\u202e"', 'a: x\n  "\\u202e" y', "p: ['\\u202e']", '- run: |\n    printf "\\u202e"\n  name: x'):
+            with self.subTest(body=body):
+                self.assertEqual(self.ids(f"---\n{body}\n---\n"), set())
+
     def test_prose_that_mentions_an_escape_is_not_decoded(self):
         self.assertEqual(self.ids('The sequence "\\u200b" is a zero-width space.\n'), set())
         self.assertEqual(self.ids('---\nname: x\n---\nWrite "\\u200b" here.\n'), set())
 
     def test_new_channels_stay_linear(self):
-        for text in ('{"' + "\\u200b" * 60000, "\u200d" * 200000, '["' + '\\"' * 100000):
+        for text in ('{"' + "\\u200b" * 60000, "\u200d" * 200000, '["' + '\\"' * 100000,
+                     '---\na: "x' + "\n\\t" * 300000 + '"\n---\n', "---\na: " + "'\n" * 300000, "---\n" + "[a " * 300000):
             start = time.monotonic()
             gs.scan_text(text, "x")
             self.assertLess(time.monotonic() - start, 5)

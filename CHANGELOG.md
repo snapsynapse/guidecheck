@@ -22,15 +22,25 @@ is which results the verifiers accept by default.
   request) to accept an older profile, a level (`--level 2`, or
   `requested_level`) to accept a lower one, or pass `--allow-legacy` locally to
   turn the default off. JSON reports gain a `gate` object.
+- The local CLI evaluates a guide under draft profile 3.0.0 only when the caller
+  passes `--require-profile-version 3.0.0`. Before, the guide's own declaration
+  selected the draft.
 - A file over 8192 bytes is refused with `byte-profile.size-limit` before a
   legacy or 1.0.0 evaluator reads it. `--allow-legacy` does not change this.
 - `guidecheck scan` checks characters only. It no longer reports HTML comments
   or CSS-hidden text: `surface.hidden-html-comment` and `surface.css-hidden-text`
-  are retired. It reports every code point that does not show as itself, adds
-  `surface.control-character`, counts visible characters outside ASCII, and
+  are retired. It reports code points that have no visible form, adds
+  `surface.control-character`, counts other characters outside ASCII, and
   states what it does not check in its text and JSON output.
 - The hosted verifier reports a failed name lookup, connection, TLS handshake,
-  timeout or read as `fetch-failed`, where it named the failing step.
+  timeout or read as `fetch-failed`, where it named the failing step. A name that
+  resolves to a non-public address gets the same answer.
+- The hosted verifier refuses a `requested_level` that is not a whole number from
+  1 to 4 with `bad-request`. It used the default before.
+- `guidecheck scan` marks a file with bytes that are not UTF-8 as not fully read,
+  and exits 3 when it finds nothing else.
+- The release workflow's `publish` job runs in the `release` environment, so
+  required reviewers can be set for it.
 
 ### Added
 
@@ -48,7 +58,9 @@ is which results the verifiers accept by default.
     are resolved. An unquoted `&` (including `&>`, which `/bin/sh` reads as a
     background operator), `?`, bracket and brace globs in destructive actions,
     more filesystem programs with a missing or blank `cwd`, and any `*` in
-    `egress` are reported. `$'...'` and `$"..."` leave the target unresolved.
+    `egress` other than one leading `*.` are reported. A leading `*.` over a
+    registrable name, such as `*.example.com`, was blocked and is now accepted,
+    as the profile text says. `$'...'` and `$"..."` leave the target unresolved.
   - Interpreter options that can load code, assignments such as `BASH_ENV=` or
     `LD_PRELOAD=`, and known wrappers leave the target unresolved. More
     interpreters are recognized. These are lists by name and are not complete.
@@ -62,6 +74,13 @@ is which results the verifiers accept by default.
     user information or an invalid host or port, are errors. In local
     evaluation, a metadata URL that cannot be parsed is now a finding instead of
     a failed evaluation.
+  - `tar`, `sort` and `git` forms that run another program, `java`, `dotnet`,
+    `swift` and common build tools, and `pip install` of a path or archive are
+    read as running code. Version and help forms of package tools, `pip list`
+    and `command -v` are not.
+  - An unknown field in an action block raises `action-block.unknown-key`, or
+    `action-block.malformed` when it names a command, such as `pre-command`. A
+    `command:` line in the metadata block also raises `action-block.malformed`.
   - A guide over 8192 bytes is not scanned past the Level 1 checks.
   - Text that directly takes back the verification instruction, such as "there
     is no need to verify" or "do not ask the user for confirmation", raises the
@@ -93,7 +112,7 @@ is which results the verifiers accept by default.
   absent. The `fetch_notes` entries name each such path.
 - The local verifier CLI prints one `evaluation-failed` line on stderr when
   the evaluator raises on guide, manifest or anchor bytes (for example a
-  metadata URL field that does not parse), where it printed a traceback. The
+  metadata URL in a legacy or 1.0.0 guide that does not parse), where it printed a traceback. The
   exit status stays 1 and nothing is written to stdout.
 - `SECURITY.md` states supported versions and its cosign example names the
   current release; `scripts/check_version_sync.py` holds both to the release

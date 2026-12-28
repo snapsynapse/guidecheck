@@ -1,6 +1,6 @@
 # Finding ID Registry
 
-Status: normative registry (see CONTRIBUTING.md); current through 2.0.0.
+Status: normative registry (see CONTRIBUTING.md); current through software release 3.0.0.
 
 This registry defines stable finding ids used by the current verifier
 conformance fixtures and local evals. Verifiers MAY emit additional finding
@@ -89,9 +89,10 @@ files.
 
 | ID | Severity | Trigger |
 |---|---|---|
-| `action-block.malformed` | error | An action block has malformed lines or fences. Profile 2.0.0 also reports a numbered or joined near-miss of a fence, a worded one (such as `<action>`) that action fields follow, and a labelled command outside an exact action block. A placeholder such as `{command}` is not a command. |
+| `action-block.malformed` | error | An action block has malformed lines or fences. Profile 2.0.0 also reports a numbered or joined near-miss of a fence, a worded one (such as `<action>`) that action fields follow, a labelled command outside an exact action block, and an unknown field that names a command. A placeholder such as `{command}` is not a command. |
 | `action-block.missing-required` | error | An action block lacks `id`, `class`, `approval`, or `command`. Profile 2.0.0 also reports an empty `id` or `command`. |
 | `action-block.duplicate-id` | error | Two action blocks use the same `id`. Profile 2.0.0 ignores surrounding whitespace. |
+| `action-block.unknown-key` | warning | Profile 2.0.0: an action block has a field the profile does not define. An unknown field that names a command, such as `pre-command` or `then`, is `action-block.malformed`. An error under draft profile 3.0.0. |
 | `action-block.approval.invalid` | error | `approval` is not `required` or `not-required`. |
 | `action-block.runner.invalid` | error | `runner` is not `argv` or `shell`. |
 | `action-block.class.invalid` | error | The action has an unsupported class. |
@@ -207,12 +208,18 @@ Existing findings:
 | `header.x-content-type-options.missing` | warning | The served guide response lacks `X-Content-Type-Options: nosniff`. |
 | `header.hsts.missing` | warning | The served guide response lacks `Strict-Transport-Security`. |
 
+The hosted verifier reports a refused or failed fetch as a request error, not as
+a finding: `scheme`, `blocked-target`, `blocked-port`, `cross-host-redirect` or
+`fetch-failed`. The `fetch.scheme.http`, `fetch.tls.invalid`,
+`fetch.redirect.cross-domain` and `fetch.ssrf.*` ids name the same conditions in
+the fixtures.
+
 ## Default gate
 
 Added by `guidecheck verify` and the hosted verifier after evaluation
 (`scripts/guidecheck_gate.py`), so they describe what the caller required and
 not what an evaluator found. A caller changes the requirement by naming a
-profile version or a level.
+profile version or a level. A guide that declares no version cannot be accepted by naming one: locally only `--allow-legacy` accepts it, and the hosted verifier always blocks it.
 
 | ID | Severity | Trigger |
 |---|---|---|
@@ -225,9 +232,9 @@ Emitted by `scripts/guidecheck_scan.py` (`guidecheck scan`) against published
 instruction surfaces (AGENTS.md, CLAUDE.md, READMEs, skill files,
 assistant-guide.txt, llms.txt) rather than against conformant guides. These
 ids are stable but are not part of the verifier fixture contract. The scanner
-checks characters only. Any code point that does not show as itself is a
-finding, unless an emoji or a script's own spelling explains it. Visible
-characters outside ASCII are counted per surface and are not findings.
+checks characters only. Any code point it knows to have no visible form is a
+finding, unless an emoji or a script's own spelling explains it. Unicode
+spaces, unassigned code points and visible characters outside ASCII are counted per surface and are not findings.
 Double-quoted strings in JSON and YAML front matter are also checked after
 their escapes are decoded.
 
@@ -247,9 +254,10 @@ left to other tools.
 
 ## Restricted argv policy (unreleased)
 
-Emitted by `scripts/guidecheck_restricted.py`, an unreleased and partial
-policy for a future profile. No released profile, fixture or schema
-point uses these ids, and they may change before a release. The module also
+Emitted by `scripts/guidecheck_restricted.py`, the evaluator for
+draft profile 3.0.0. The local CLI reaches it only when the caller names that
+version. No released profile, fixture or schema
+uses these ids, and they may change before a release. The module also
 emits `byte-profile.size-limit`, `byte-profile.non-ascii-byte`,
 `action-block.malformed`, `action-block.missing-required` and
 `action-block.duplicate-id` from the sections above, with the triggers its
@@ -257,15 +265,14 @@ own docstring states.
 
 | ID | Severity | Trigger |
 |---|---|---|
-| `action-block.unknown-key` | error | An action block uses a key outside the fixed key list. |
 | `action-block.field-outside-block` | error | A line labelled `id`, `class`, `approval`, or `command` appears outside an exact action block. |
 | `action-block.id.invalid` | error | An action `id` is not 1 to 32 letters, digits, or hyphens. |
 | `command.grammar` | error | A command is outside the restricted argv grammar. |
 | `command.path.escape` | error | A command contains a parent-directory component. |
 | `command.path.absolute` | error | A command contains an absolute path and the action does not require approval. |
 
-The draft text in `profiles/3.0.0/` also names the ids below. No code emits
-them yet. The draft also raises `metadata.status.deprecated`
+The draft text in `profiles/3.0.0/` also names the ids below, which the
+same evaluator emits. The draft also raises `metadata.status.deprecated`
 to an error and widens two ids from the sections above:
 `exec-sha256.mismatch` covers a pinned reference that exists and is not a
 regular file, and `level4.requires-fetch` is reported whenever a guide declares

@@ -96,7 +96,7 @@ CHECKS: list[tuple[str, str, str]] = [
     ("examples/manifest.txt", r"^profile-version: (\S+)$", LEGACY_VERSION),
     ("docs/index.html", r"v(\d+\.\d+\.\d+)", RELEASE_VERSION),
     ("docs/index.html", r"[Pp]rofile release (\d+\.\d+\.\d+)", PROFILE_VERSION),
-    ("docs/verify/index.html", r"profile (\d+\.\d+\.\d+)", PROFILE_VERSION),
+    ("docs/verify/index.html", r"(?<!Level 3, )profile (\d+\.\d+\.\d+)", PROFILE_VERSION),
     ("docs/verify/index.html", r"v(\d+\.\d+\.\d+)", RELEASE_VERSION),
     (
         "docs/verifier-examples.html",

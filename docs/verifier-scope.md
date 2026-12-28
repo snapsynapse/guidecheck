@@ -32,7 +32,10 @@ Both verifiers:
 - block the guide by default when it was evaluated under a profile older than
   2.0.0 (`gate.profile-superseded`) or achieved less than Level 3
   (`gate.level-not-met`). A caller changes this by naming a version or a level;
-  only the local CLI has `--allow-legacy`, which turns the default off
+  only the local CLI has `--allow-legacy`, which turns the default off and is the
+  only way to accept a guide that declares no version
+- refuse a guide that declares the unreleased draft profile 3.0.0, except in the
+  local CLI when the caller names that version
 - refuse a file over the 8192-byte guide limit before a legacy or 1.0.0
   evaluator reads it
 
@@ -132,8 +135,8 @@ Temporary limitations:
   including to another subdomain of the same site, is refused as
   `cross-host-redirect`. Publish a guide at the URL it is verified from
 - the hosted verifier reports every connection failure (name lookup, connect,
-  TLS, timeout, read) as `fetch-failed`, so its answers do not show which hosts
-  exist or listen
+  TLS, timeout, read) as `fetch-failed`, so a failed connection does not say
+  which step failed. Other results, and response time, can still differ
 - DNSSEC status is not checked, reported or relied on
 - wording checks match listed phrases. A guide with no wording finding has not
   been shown to be free of misleading text
