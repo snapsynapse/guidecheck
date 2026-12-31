@@ -3,23 +3,23 @@ Assistant Guide: GuideCheck adoption for another repo
 [assistant-guide-metadata]
 identifier: assistant-guide
 profile: human-verifiable-assistant-guide
-profile-version: 0.7.1
-guide-version: 0.7.1
-applies-to: guidecheck 0.7.x
+profile-version: 2.0.0
+guide-version: 2.0.0
+applies-to: guidecheck >=3.0.0, <4.0.0
 canonical-url: https://guidecheck.org/.well-known/assistant-guide.txt
 repository-url: https://github.com/snapsynapse/guidecheck
 source-path: /docs/.well-known/assistant-guide.txt
-manifest-url: https://guidecheck.org/.well-known/assistant-guide-manifest.txt
-last-reviewed: 2026-06-10
+last-reviewed: 2026-12-30
 reviewed-by: security@paice.work
 status: active
 recommended-verifier: https://guidecheck.org/verify
-verifier-conformance: human-verifiable-assistant-guide-verifier >=0.7.0, <0.8.0
+verifier-conformance: human-verifiable-assistant-guide-verifier >=2.0.0, <3.0.0
 [/assistant-guide-metadata]
 
 Task scope
 This guide helps an assistant use GuideCheck to draft or review an
-assistant-guide.txt file for another repository. It does not certify
+assistant-guide.txt file for another repository, under profile 2.0.0.
+Run it from the root of a GuideCheck checkout. It does not certify
 the target guide as safe, does not claim Level 4 provenance, and does
 not authorize target-repo changes until the human approves the path
 and scope.
@@ -65,43 +65,43 @@ Reading or writing the target repository requires explicit approval.
 Actions
 
 [action]
-id: read-guidecheck-profile
+id: read-guide-format
 class: normal
 approval: not-required
-command: sed -n 1,260p spec.md
+command: sed -n 129,338p profiles/2.0.0/spec.md
 runner: argv
 cwd: .
-notes: Reads the core profile sections needed to draft a target guide.
+notes: Sections 6 to 11: file, byte, required section and metadata rules.
+[/action]
+
+[action]
+id: read-action-rules
+class: normal
+approval: not-required
+command: sed -n 453,792p profiles/2.0.0/spec.md
+runner: argv
+cwd: .
+notes: Sections 12 to 17: action, stop-and-ask, threat and risk rules.
 [/action]
 
 [action]
 id: read-verifier-profile
 class: normal
 approval: not-required
-command: sed -n 1,220p verifier-conformance.md
+command: sed -n 187,434p profiles/2.0.0/verifier-conformance.md
 runner: argv
 cwd: .
-notes: Reads verifier behavior and compact report expectations.
+notes: Sections 13 to 21: how a verifier parses and checks a guide.
 [/action]
 
 [action]
 id: read-level3-example
 class: normal
 approval: not-required
-command: sed -n 1,180p examples/level-3-assistant-guide.txt
+command: sed -n 1,89p examples/2.0.0-corrected-bound-inline/guide.txt
 runner: argv
 cwd: .
-notes: Reads the starter Level 3 example structure.
-[/action]
-
-[action]
-id: validate-guidecheck-json
-class: normal
-approval: not-required
-command: jq empty schemas/manifest.schema.json schemas/verifier-output.schema.json schemas/fixture-expected.schema.json
-runner: argv
-cwd: .
-notes: Confirms the local JSON schema files parse before using them as references.
+notes: Reads a complete guide that passes Level 3 under profile 2.0.0.
 [/action]
 
 Target repository work
@@ -123,8 +123,9 @@ control bytes, lines no longer than 120 bytes, and max 8192 bytes.
 
 Target guide drafting rules
 A target guide should include:
-- metadata with canonical-url, repository-url, last-reviewed, status,
-  recommended-verifier, and verifier-conformance
+- metadata with profile-version 2.0.0, canonical-url, repository-url,
+  last-reviewed, status, recommended-verifier, and verifier-conformance
+- no manifest-url, which claims Level 4, unless the user asks for Level 4
 - task scope and non-goals
 - compact verification instruction before any action instructions
 - assistant invocation prompt
@@ -142,6 +143,8 @@ For every target action block:
 - include egress for networked actions
 - require approval for privileged, destructive, persistence-changing,
   data-accessing, code-executing, or networked actions
+- for a command that runs repository code, such as a script, make target
+  or npm script, write the real commands inline or declare exec-sha256
 - do not put executable instructions in notes or prose
 
 Stop and ask
@@ -151,8 +154,6 @@ Stop and ask the user before:
 - adding public URLs, release URLs, package registry URLs, or hashes
   that are not already verified
 - recommending an off-domain verifier other than https://guidecheck.org/verify
-- adding package-registry anchors whose assistantGuide url or sha256
-  does not match the target guide
 - running commands outside the GuideCheck repository
 - running any target-repository command
 - publishing or claiming Level 4 or Level 5 status

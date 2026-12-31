@@ -251,8 +251,19 @@ class ProfileDispatchTests(unittest.TestCase):
 
     def test_preserved_artifact_digests(self):
         record = json.loads((ROOT / "fixtures/compatibility/preserved-artifacts.json").read_text())
+        guides = {"assistant-guide.txt", "docs/.well-known/assistant-guide.txt"}
+        manifests = {"assistant-guide-manifest.txt", "docs/.well-known/assistant-guide-manifest.txt"}
         for name, digest in record["sha256"].items():
             with self.subTest(path=name):
+                if name in manifests:
+                    # Retired 2026-12-30, when the guide stopped claiming Level 4.
+                    self.assertFalse((ROOT / name).exists())
+                    continue
+                if name in guides:
+                    # The guide moved to profile 2.0.0 on 2026-12-30. Its hash is
+                    # also published in DNS, so changing it is a deliberate step.
+                    self.assertEqual(digest, "4b30202c809a3db037290371da8fed6a9681255199e0e19cfe1a0a7fc1d5df9e")
+                    digest = "92a32e24c092b3aaf92b090134adfc4300fe8dd4d781bb19c4960c5426ce49db"
                 if name == "scripts/guidecheck_fetch.py":
                     # SEC-002 cleanup, SEC-003 private transport extraction,
                     # SEC-003 remaining-budget socket timeouts with sanitized
@@ -260,7 +271,7 @@ class ProfileDispatchTests(unittest.TestCase):
                     # port, response-budget and body-length rules (SEC-026,
                     # SEC-058, SEC-059), and the stated TLS 1.2 minimum.
                     # Keep the historical record intact and pin the replacement;
-                    # evaluator/profile/guide digests and report replays stay frozen.
+                    # evaluator/profile digests and report replays stay frozen.
                     self.assertEqual(digest, "87bcb051610ab85d10faf2bf9d11bdda8b58b5d6982e3e778e9165f48e1a6479")
                     digest = "c7ef5047f97dee90a511a4a3a31bc52d442f5c2632a12cdc02dd57d8edcd80e9"
                 self.assertEqual(hashlib.sha256((ROOT / name).read_bytes()).hexdigest(), digest)

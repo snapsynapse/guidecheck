@@ -66,15 +66,19 @@
     <p>Hosted-verifier product telemetry is separate from verifier output. It may record sanitized operational fields such as target host, path category, selected agent category, required level, achieved level, outcome, failure category, and coarse duration, but those fields are not part of the normative verifier report consumed by an assistant runtime.</p>
 
     <h2>Passing Level 3 Compact Report</h2>
-    <p>By default the verifiers require the latest released profile, 2.0.0, and Level 3, and print that requirement on the <code>Required:</code> line. This guide declares 0.7.1, so the caller named that version; without it the same guide is blocked with <code>gate.profile-superseded</code>.</p>
-    <pre>Verifier: guidecheck-reference-local 0.7.1
+    <p>By default the verifiers require the latest released profile, 2.0.0, and Level 3, and print that requirement on the <code>Required:</code> line. This is the report for GuideCheck's own guide, which declares 2.0.0, run with no options. A guide that declares an older profile is blocked with <code>gate.profile-superseded</code> unless the caller names that version.</p>
+    <pre>Verifier: guidecheck-reference-local 3.0.0
 Guide: assistant-guide.txt
+Profile: 2.0.0 (declared 2.0.0)
+Content policy: corrected-content-1
+Anchor policy: 1.0.0-strict
+Qualifying anchors: 0
 Level: 3
-SHA-256: 4b30202c809a3db037290371da8fed6a9681255199e0e19cfe1a0a7fc1d5df9e
+SHA-256: 92a32e24c092b3aaf92b090134adfc4300fe8dd4d781bb19c4960c5426ce49db
 Blocking findings: 0
 Warnings: 0
 Hash pinned: no
-Required: Level 3, profile 0.7.1
+Required: Level 3, profile 2.0.0
 Proceed? yes</pre>
 
     <h2>Local-File Level 4 Evidence Check (caps at Level 3)</h2>

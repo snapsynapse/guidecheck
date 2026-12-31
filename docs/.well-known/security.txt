@@ -4,4 +4,4 @@ Preferred-Languages: en
 Canonical: https://guidecheck.org/.well-known/security.txt
 Policy: https://github.com/snapsynapse/guidecheck/blob/main/SECURITY.md
 Assistant-Guide: https://guidecheck.org/.well-known/assistant-guide.txt
-Assistant-Guide-SHA256: 4b30202c809a3db037290371da8fed6a9681255199e0e19cfe1a0a7fc1d5df9e
+Assistant-Guide-SHA256: 92a32e24c092b3aaf92b090134adfc4300fe8dd4d781bb19c4960c5426ce49db

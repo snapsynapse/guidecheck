@@ -8,6 +8,17 @@ All notable changes to GuideCheck's Human-Verifiable Assistant Guide profile and
 
 - The README trial and the homepage example use release 3.0.0, with the output
   recaptured from a fresh clone of the `v3.0.0` tag.
+- GuideCheck's own guide declares profile 2.0.0 and passes the default gate. It
+  points readers at the 2.0.0 profile and a 2.0.0 example, where it used to teach
+  the legacy profile that the verifiers block by default. `make test` now runs
+  the guide through the gate with no options.
+
+### Removed
+
+- The guide's sidecar manifest (`assistant-guide-manifest.txt`, also served under
+  `/.well-known/`) and its `manifest-url`, which claimed Level 4. No GuideCheck
+  verifier awards Level 4. The guide's hash is still published in the DNS TXT
+  record and in `security.txt`.
 
 ## [3.0.0] - 2026-12-27
 

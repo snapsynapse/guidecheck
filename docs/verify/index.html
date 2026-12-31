@@ -281,15 +281,19 @@
 
     <h2>What a verifier reports</h2>
     <p>A GuideCheck conformance claim is valid only when backed by verifier output, the guide SHA-256, the achieved level, and the findings. <code>level5_ready</code> is evaluated only for a Level 4 result. This verifier does not award Level 4, so it always reports that field as false. A true value would mean the guide is prepared for a Level 5 runtime check, not that Level 5 was achieved.</p>
-    <p>Example compact report for a guide that declares 0.7.1, when the caller requires that version. Without that, the last line reads <code>Proceed? no</code>:</p>
-    <pre>Verifier: guidecheck-reference-local 0.7.1
+    <p>Example compact report from the local verifier for GuideCheck's own guide, which declares 2.0.0. A guide that declares an older profile ends with <code>Proceed? no</code> unless the caller requires that version:</p>
+    <pre>Verifier: guidecheck-reference-local 3.0.0
 Guide: assistant-guide.txt
+Profile: 2.0.0 (declared 2.0.0)
+Content policy: corrected-content-1
+Anchor policy: 1.0.0-strict
+Qualifying anchors: 0
 Level: 3
-SHA-256: 4b30202c809a3db037290371da8fed6a9681255199e0e19cfe1a0a7fc1d5df9e
+SHA-256: 92a32e24c092b3aaf92b090134adfc4300fe8dd4d781bb19c4960c5426ce49db
 Blocking findings: 0
 Warnings: 0
 Hash pinned: no
-Required: Level 3, profile 0.7.1
+Required: Level 3, profile 2.0.0
 Proceed? yes</pre>
 
     <h2>Conformance is not safety</h2>

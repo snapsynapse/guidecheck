@@ -34,7 +34,8 @@ from guidecheck_constants import (GUIDECHECK_VERSION, LATEST_RELEASED_PROFILE_VE
 ROOT = Path(__file__).resolve().parents[1]
 
 # Public release identity, legacy contracts, and the self-guide are separate.
-# A dispatcher or public release bump must never rotate anchored self-guide bytes.
+# A dispatcher or public release bump must never rotate self-guide bytes: their
+# hash is also published in DNS, which is updated by hand.
 RELEASE_VERSION = GUIDECHECK_VERSION
 PROFILE_VERSION = LATEST_RELEASED_PROFILE_VERSION
 LEGACY_VERSION = LEGACY_ENGINE_VERSION
@@ -62,18 +63,12 @@ CHECKS: list[tuple[str, str, str]] = [
     ("schemas/README.md", r"current release profile (\d+\.\d+\.\d+)", PROFILE_VERSION),
     ("assistant-guide.txt", r"^profile-version: (\S+)$", SELF_GUIDE_PROFILE_VERSION),
     ("assistant-guide.txt", r"^guide-version: (\S+)$", SELF_GUIDE_VERSION),
-    ("assistant-guide.txt", r"^applies-to: guidecheck (\d+\.\d+\.x)$", SERIES),
+    ("assistant-guide.txt", r"^applies-to: guidecheck >=(\d+)\.0\.0, <\d+\.0\.0$", RELEASE_VERSION.split(".")[0]),
     (
         "assistant-guide.txt",
         r"^verifier-conformance: human-verifiable-assistant-guide-verifier "
         r">=(\d+\.\d+\.\d+), <\d+\.\d+\.\d+$",
-        RANGE_LOW,
-    ),
-    (
-        "assistant-guide.txt",
-        r"^verifier-conformance: human-verifiable-assistant-guide-verifier "
-        r">=\d+\.\d+\.\d+, <(\d+\.\d+\.\d+)$",
-        RANGE_HIGH,
+        SELF_GUIDE_PROFILE_VERSION,
     ),
     ("examples/level-3-assistant-guide.txt", r"^profile-version: (\S+)$", LEGACY_VERSION),
     (
@@ -100,7 +95,7 @@ CHECKS: list[tuple[str, str, str]] = [
     ("docs/verify/index.html", r"v(\d+\.\d+\.\d+)", RELEASE_VERSION),
     (
         "docs/verifier-examples.html",
-        r"guidecheck-reference-local (\d+\.\d+\.\d+)",
+        r"guidecheck-reference-local (\d+\.\d+\.\d+)\nGuide: (?!assistant-guide\.txt)",
         LEGACY_VERSION,
     ),
     ("docs/verifier-examples.html", r"\"version\": \"(\d+\.\d+\.\d+)\"", LEGACY_VERSION),
@@ -116,7 +111,6 @@ CHECKS: list[tuple[str, str, str]] = [
 
 BYTE_IDENTICAL: list[tuple[str, str]] = [
     ("assistant-guide.txt", "docs/.well-known/assistant-guide.txt"),
-    ("assistant-guide-manifest.txt", "docs/.well-known/assistant-guide-manifest.txt"),
 ]
 
 
@@ -247,7 +241,7 @@ def main() -> int:
         + check_security_guide_hash()
         + check_dated_release_record()
     )
-    if SELF_GUIDE_VERSION != "0.7.1" or SELF_GUIDE_PROFILE_VERSION != "0.7.1" or LEGACY_ENGINE_VERSION != "0.7.1" or STRICT_ENGINE_VERSION != "1.0.0" or CORRECTED_ENGINE_VERSION != "2.0.0":
+    if SELF_GUIDE_VERSION != "2.0.0" or SELF_GUIDE_PROFILE_VERSION != "2.0.0" or LEGACY_ENGINE_VERSION != "0.7.1" or STRICT_ENGINE_VERSION != "1.0.0" or CORRECTED_ENGINE_VERSION != "2.0.0":
         failures.append("engine/self-guide profile identities disagree with the versioned contracts")
     if not re.fullmatch(r"3\.0\.0", GUIDECHECK_VERSION):
         failures.append("dispatcher must use release version 3.0.0")

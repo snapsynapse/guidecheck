@@ -159,8 +159,8 @@ surface and the executed instruction surface should be one bounded artifact.
 
 The current release is 3.0.0, a software release that evaluates the latest
 released profile, 2.0.0. It is not the draft profile 3.0.0, which is unreleased. Profile 2.0.0 adds an opt-in corrected-content policy
-while preserving legacy and 1.0.0 evaluations; GuideCheck's own self-guide and
-frozen legacy reports remain 0.7.1. Release 3.0.0 blocks older profiles and
+while preserving legacy and 1.0.0 evaluations; frozen legacy reports remain
+0.7.1, and GuideCheck's own guide declares 2.0.0. Release 3.0.0 blocks older profiles and
 unchecked commands by default, holds 2.0.0 evaluation more closely to the
 profile text, and reduces the scanner to a character check. See the
 [2.0.0 profile](https://github.com/snapsynapse/guidecheck/blob/v2.0.0/profiles/2.0.0/spec.md),

@@ -89,6 +89,10 @@ features. The resolved self-guide DNS mismatch has a fresh hosted Level 4
 receipt. Hosted conformance and runtime fixture/evaluator completeness remain
 separate, unresolved gates.
 
+Update, 2026-12-30: the self-guide declares profile 2.0.0 and no longer claims
+Level 4, because no GuideCheck verifier awards it. Its sidecar manifest is
+retired. The DNS TXT record still publishes its hash.
+
 ## Recommended next implementation slice
 
 The next repo-local slice before Level 5 should:
