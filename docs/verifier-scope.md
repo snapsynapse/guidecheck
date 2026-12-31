@@ -61,15 +61,14 @@ Version selection: the software version is separate from a guide's declared
 profile version. The guide's own bytes select the evaluation policy, and
 `--require-profile-version` only asserts compatibility; it never reinterprets
 legacy bytes. Naming a version also accepts it in place of the default 2.0.0.
-Frozen legacy and 1.0.0 evaluations and the 0.7.1 self-guide stay
-intact.
+Frozen legacy and 1.0.0 evaluations stay intact.
 
 Run the local reference verifier from a checkout on GuideCheck's own guide,
-which declares 0.7.1 and is blocked unless that version is named:
+which declares 2.0.0 and passes the default requirement:
 
 Literal
 ```bash
-python3 scripts/guidecheck_verify.py assistant-guide.txt --require-profile-version 0.7.1 --pretty
+python3 scripts/guidecheck_verify.py assistant-guide.txt --pretty
 ```
 Or install it via Homebrew (macOS and Linux). The formula provides
 `guidecheck` (the `verify` and `scan` commands) and keeps the earlier

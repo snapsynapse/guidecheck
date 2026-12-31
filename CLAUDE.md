@@ -129,8 +129,10 @@ Canonical site: https://guidecheck.org/ · Verifier: https://guidecheck.org/veri
   `scripts/guidecheck_constants.py`. The legacy engine has frozen constants.
   `scripts/check_version_sync.py` checks the 3.0.0 release surfaces (and
   profile 2.0.0 surfaces against `LATEST_RELEASED_PROFILE_VERSION`) while
-  legacy/self-guide surfaces remain 0.7.1; release work must not rewrite the
-  published self-guide or its anchors.
+  legacy surfaces remain 0.7.1. The self-guide declares 2.0.0 and has its own
+  version; release work must not rewrite it, because its hash is also published
+  in DNS, which Sam updates by hand. `scripts/test_self_guide.py` holds it to the
+  default gate.
 - `finding-ids.md` is the normative registry for finding ids; new finding ids
   used by fixtures or emitted by verifiers/scanner must be registered there
   (see `CONTRIBUTING.md`).
@@ -165,7 +167,7 @@ make conformance-kit   # standalone fixtures+schemas archive for independent
 
 Reference verifier direct invocation:
 ```text
-python3 scripts/guidecheck_verify.py assistant-guide.txt --require-profile-version 0.7.1 --pretty
+python3 scripts/guidecheck_verify.py assistant-guide.txt --pretty
 ```
 
 CI (`.github/workflows/test.yml`) runs on every push to `main` and on pull

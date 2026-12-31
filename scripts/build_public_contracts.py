@@ -26,7 +26,7 @@ def main() -> None:
         ['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True
     ).strip()
     public_paths = ['index.html', 'verify/index.html', 'verify/verify.js', 'llms.txt', 'cli-contract.md',
-                    '.well-known/assistant-guide.txt', '.well-known/assistant-guide-manifest.txt']
+                    '.well-known/assistant-guide.txt']
     public_paths += [str(p.relative_to(output)) for name in ('schemas', 'profiles')
                      for p in (output / name).rglob('*') if p.is_file()]
     # Include implementation digests so a deployment receipt can be tied to exact source.

@@ -88,7 +88,7 @@ The current release version is 3.0.0, a software release; the latest released
 profile is 2.0.0, declared in `profiles/2.0.0/`. Profile
 1.0.0 remains a supported prior profile and is tracked in
 `CHANGELOG.md`. Root normative documents preserve the legacy contract; the
-self-guide remains pinned to 0.7.1. `scripts/check_version_sync.py` asserts
+self-guide declares 2.0.0. `scripts/check_version_sync.py` asserts
 release, engine, and self-guide identities. `spec.md` and
 `verifier-conformance.md` are normative.
 `design-rationale.md` and `threat-register.md` are explanatory and must stay
@@ -177,6 +177,7 @@ sandbox. That is an input to Level 5 fixture design, not a new commitment.
 
 ## Changelog
 
+- 2026-12-30: GuideCheck's own guide moved from the legacy 0.7.1 profile to 2.0.0, so it meets the default gate every other guide must meet. It claims Level 3; the Level 4 manifest is retired until a verifier awards that level.
 - 2026-12-27: Sam accepted a major software version, 3.0.0, that blocks older profiles, unchecked commands and oversized files by default, reduces the scanner to a character check, and closes the remaining audit findings with fixes or stated limits. Public records name a finding when it is resolved. No GuideCheck verifier awards Level 4, and bringing it back needs a new design (direction 3), not a change to the hosted handler.
 - 2026-11-22: Sam classified the restricted command grammar profile as maintenance of the Level 3 obligation and recorded that active development, selected 2026-11-13, supersedes the June 9 parking. He answered the design questions for profile 3.0.0; the draft text is in `profiles/3.0.0/`. Released behavior is unchanged.
 - 2026-11-11: Sam selected format over tool: scanner reduced to the deterministic byte check, a Level 3 restricted command grammar as an opt-in profile, Level 4 as a signed-artifact requirement with delegated verification, and the hosted verifier kept for Levels 1 to 3. Directions only; released behavior is unchanged. Sequence: security containment, Level 3 build, promotion planning.

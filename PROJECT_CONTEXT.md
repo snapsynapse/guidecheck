@@ -86,7 +86,8 @@ records the open question of local exit status for guides that declare
 ## Version-aware release (2026-09-05)
 
 Version-aware dispatch and opt-in 1.0.0 anchor qualification ship in release
-1.0.0. The published self-guide remains 0.7.1. Legacy reports and anchor semantics are
+1.0.0. The published self-guide stayed at 0.7.1 until 2026-12-30, when it moved to
+2.0.0. Legacy reports and anchor semantics are
 preserved. The 1.0.0 profile documents live in `profiles/1.0.0/`; validation evidence
 and delivery limits are in `docs/anchor-dispatch-validation.md`.
 
@@ -98,7 +99,7 @@ hosted fetching and independence decisions. Legacy profile behavior remains pinn
 
 The 2.0.0 release adds an explicitly selected `corrected-content-1` policy
 while retaining the `1.0.0-strict` anchor policy. Legacy and 1.0.0 profiles,
-their reports, and the 0.7.1 self-guide remain frozen. Release scope is
+and their reports remain frozen. Release scope is
 recorded in `RELEASE_NOTES-2.0.0.md` and
 `docs/corrected-content-policy-2026-09-07.md`. The experimental POSIX CLI
 selector `--contract posix-json-v1` is independent of the guide-declared

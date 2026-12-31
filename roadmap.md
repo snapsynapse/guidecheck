@@ -26,7 +26,7 @@ foundations are not implementation tasks to repeat.
   `7af113f`; prose scans (advisory, warnings only), only if Sam wants them;
   repository-reading mode, so pins stop being reported only as declared. Not
   started and out of scope until Sam asks: release of draft profile 3.0.0 and migration of
-  any guide, including the self-guide.
+  other projects' guides. GuideCheck's own guide moved to profile 2.0.0 on 2026-12-30.
 - Owner directions selected 2026-11-11 (see `INTENT.md`, Format over tool) set
   the order of work: a security containment tranche first; then the Level 3
   restricted command grammar as an opt-in profile, fixtures before code; then
@@ -123,9 +123,11 @@ Completed and freshly reconciled:
   shipped in 1.0.0. Historical validation in
   [anchor-dispatch-validation.md](docs/anchor-dispatch-validation.md) retains its
   original scope; legacy reports and self-guide bytes remain frozen.
-- Self-guide DNS now matches the unchanged guide and manifests. The hosted
-  self-guide report reached Level 4 on October 3. The security.txt metadata
-  repair is on remote main and matches live bytes. No DNS mutation is pending.
+- The self-guide moved to profile 2.0.0 on 2026-12-30 and claims Level 3. It
+  dropped `manifest-url`, and its sidecar manifest is retired, until a verifier
+  awards Level 4. The `_assistant-guide.guidecheck.org` TXT record and
+  `security.txt` publish its hash; the TXT record is updated by hand after the
+  new bytes are live.
 - Package license metadata now declares MIT for the reference code. Public
   claim wording, Homebrew instructions and the initial OWASP crosswalk are
   already on main. Companion-doc refinements from the 2026-10-03 tranche are on
@@ -385,7 +387,7 @@ Candidate work, not a commitment:
   lookup, which does not check DNSSEC. No commitment.
 - Self-guide DNS TXT anchor republish automation (evaluated 2026-07-02, not
   changing today; likely stays manual). The `_assistant-guide.guidecheck.org`
-  TXT record is updated by hand at each release. The zone is on Namecheap
+  TXT record is updated by hand whenever the guide changes. The zone is on Namecheap
   BasicDNS (`registrar-servers.com`), whose API replaces the entire host set per
   call, so unattended automation there is awkward. Options considered:
   provider-API upsert (clean on Cloudflare, Route53, or deSEC; awkward on
@@ -405,7 +407,8 @@ Candidate work, not a commitment:
   in a separate human-gated trust domain is the more defensible posture. Full CI
   automation, if ever adopted, only behind a required-reviewer environment with
   an isolated token, and documented as an independence trade-off.
-- Self-guide Level 4 manifest and independent DNS anchor are in place.
+- The independent DNS hash record for the self-guide is in place. The Level 4
+  manifest was retired on 2026-12-30.
 - Add a signed or otherwise independently anchored `security.txt` plan before
   claiming it as a Level 4 channel.
 - Immutable release references are in place; do not reopen historical release work.
